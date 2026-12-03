@@ -244,3 +244,21 @@ class Personas(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IosVersionAndRunner(unittest.TestCase):
+    """noah@26 runs a persona on iOS 26; .github/macos-runner picks the macOS pool of the iOS jobs."""
+
+    def test_at_version_overrides_the_persona_ios_only_for_that_persona(self):
+        got = {r["persona"]: r["ios"] for r in rows("ios", "noah@26, clara")}
+        clara = next(p for p in PERSONAS if p["id"] == "clara")
+        self.assertEqual(got, {"noah": "26", "clara": str(clara["device"].get("ios", "18"))})
+
+    def test_at_version_is_ios_only_and_numeric(self):
+        self.assertNotEqual(matrix("android", "anna@26").returncode, 0)
+        self.assertNotEqual(matrix("ios", "noah@latest").returncode, 0)
+
+    def test_ios_jobs_run_on_the_planned_macos_runner(self):
+        self.assertIn("macos: ${{ steps.m.outputs.macos }}", job("plan"))
+        for name in ("build-ios", "ios"):
+            self.assertIn("runs-on: ${{ needs.plan.outputs.macos }}", job(name))

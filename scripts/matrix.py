@@ -1,5 +1,7 @@
 """Builds the job matrix: one row per requested persona, with its device.
 Env: PERSONAS (comma-separated ids, "all" for every persona of the platform, "none" or empty to skip it), PLATFORM (android | ios | web).
+An iOS id can carry the iOS major version to run on: "noah@26" runs noah's iPhone on iOS 26
+(for an app whose minimum iOS is above the persona's own version).
 Prints <platform>=<json> for $GITHUB_OUTPUT."""
 import json
 import os
@@ -9,6 +11,13 @@ NETWORK_CONDITIONS = ("slow", "flaky")
 
 platform = os.environ.get("PLATFORM", "android")
 wanted = [p.strip() for p in os.environ.get("PERSONAS", "").split(",") if p.strip()]
+ios_override = {}  # persona id -> iOS major, from "id@26"
+for i, item in enumerate(wanted):
+    if "@" in item:
+        pid, _, major = (x.strip() for x in item.partition("@"))
+        if platform != "ios" or not major.isdigit():
+            raise SystemExit(f"Bad persona {item!r}: only iOS personas take @<iOS major>, like noah@26.")
+        wanted[i], ios_override[pid] = pid, major
 personas = {p["id"]: p for p in json.load(open("personas.json", encoding="utf-8"))}
 if wanted == ["none"]:
     wanted = []
@@ -53,7 +62,7 @@ for pid in wanted:
         row.update({"emulate": d.get("emulate", "iPhone 15"), "device": d.get("name", d.get("emulate", "iPhone 15")),
                     "reduce_motion": "true" if d.get("reduce_motion") else "false"})
     elif platform == "ios":
-        row.update({"simulator": d.get("simulator", "iPhone 16"), "ios": str(d.get("ios", "18")),
+        row.update({"simulator": d.get("simulator", "iPhone 16"), "ios": ios_override.get(pid, str(d.get("ios", "18"))),
                     "text_size": d.get("text_size", "large"),
                     "reduce_motion": "true" if d.get("reduce_motion") else "false"})
     else:
