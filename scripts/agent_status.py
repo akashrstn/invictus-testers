@@ -40,6 +40,10 @@ PROBLEMS = {
 }
 
 
+# Statuses where the agent never ran, so the job must fail rather than look green.
+FATAL = {"auth", "credit", "no_output"}
+
+
 def read(path):
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
@@ -105,6 +109,10 @@ def main(argv):
     if status in PROBLEMS:
         level, title, hint = PROBLEMS[status]
         print(f"::{level} title={persona} {title}::{hint.format(secret=secret_name())}")
+    # A run that never reached the model tested nothing: the job's last step turns it red.
+    if status in FATAL and os.environ.get("GITHUB_ENV"):
+        with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
+            f.write(f"AGENT_FATAL={status}\n")
     else:
         print(line)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")

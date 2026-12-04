@@ -382,6 +382,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "results-${{ matrix.persona }}", path: results.enc/, retention-days: 14 }
+      - name: Fail if the agent never reached the model
+        if: always() && env.AGENT_FATAL != ''
+        run: |
+          echo "::error title=${{ matrix.persona }}::The agent did not run (${AGENT_FATAL}): nothing was tested. See the annotation above."
+          exit 1
 
   ios:
     needs: [plan, build-ios]
@@ -487,6 +492,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "results-${{ matrix.persona }}", path: results.enc/, retention-days: 14 }
+      - name: Fail if the agent never reached the model
+        if: always() && env.AGENT_FATAL != ''
+        run: |
+          echo "::error title=${{ matrix.persona }}::The agent did not run (${AGENT_FATAL}): nothing was tested. See the annotation above."
+          exit 1
 
   web:
     needs: plan
@@ -559,3 +569,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "results-${{ matrix.persona }}", path: results.enc/, retention-days: 14 }
+      - name: Fail if the agent never reached the model
+        if: always() && env.AGENT_FATAL != ''
+        run: |
+          echo "::error title=${{ matrix.persona }}::The agent did not run (${AGENT_FATAL}): nothing was tested. See the annotation above."
+          exit 1
