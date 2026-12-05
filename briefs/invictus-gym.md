@@ -2,8 +2,9 @@
 
 Read AGENT_BRIEF.md first: its tools, rules and final report all apply.
 Only the goal changes. Invictus is a personal day planner with a gym section. This build runs on
-invented data (no server, no account) and the clock is fixed at 22:30, so the app opens **locked
-on the night screen**: no tab bar. Ignore your persona's own goal and the onboarding part of the
+invented data (no server, no account) and its night lock is held on as if it were 22:30, so the
+app opens **locked on the night screen**: no tab bar. Only the lock is fixed: every clock and
+time shown in the app follows the simulator's real time of day, which is expected, not a bug. Ignore your persona's own goal and the onboarding part of the
 brief: there is no sign-up.
 
 Out of scope: pairing, the Claude app, and any step that needs a real server. The splits,
@@ -28,9 +29,11 @@ exercises and weights are invented: do not report odd names or numbers as bugs.
    whether the suggestion read as a sensible next step from the last session shown.
 6. After your two sessions, look again at an exercise you logged in session one: does it now
    suggest a target, or show your last numbers? Report exactly what it shows.
-7. Relaunch the app once (`gesture.sh relaunch`). On invented data the gym resets on every
-   launch and the lock comes back: both are expected, not bugs. Report anything else that
-   changed.
+7. Relaunch the app once (`gesture.sh relaunch`). Expected: the lock stays lifted (you chose
+   "Not tonight" for tonight), and the sets you saved today still show as done on their
+   splits, because the phone keeps them. Only the "Last sessions" list under an exercise goes
+   back to the invented history: on invented data the server side resets on every launch.
+   Report anything else that changed.
 
 ## Report
 

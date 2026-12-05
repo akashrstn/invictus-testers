@@ -3,8 +3,10 @@
 Read AGENT_BRIEF.md first: its tools, rules and final report all apply.
 Only the goal changes. Invictus is a personal day planner. It plans a week of meals from its
 owner's recipes and can search everything he has captured. This build runs on invented data (no
-server, no account) and the clock is fixed at 22:30, so the app opens **locked on the night
-screen**: no tab bar, a "+" button, four steps, one open at a time. Ignore your persona's own
+server, no account) and its night lock is held on as if it were 22:30, so the app opens **locked
+on the night screen**: no tab bar, a "+" button, four steps, one open at a time. Only the lock is
+fixed: every clock and time shown in the app follows the simulator's real time of day, which is
+expected, not a bug. Ignore your persona's own
 goal and the onboarding part of the brief: there is no sign-up.
 
 Out of scope: pairing, the Claude app, and any step that needs a real server. The meals, notes
@@ -35,8 +37,9 @@ and captures are invented: do not report odd names or numbers as bugs.
 8. Open Settings and find "Stuck". For each item say whether you can tell what is stuck, why,
    and what to do about it. Clear one item if the screen lets you and check it leaves.
 
-9. Relaunch the app once (`gesture.sh relaunch`). On invented data everything resets and the
-   lock comes back: expected, not a bug.
+9. Relaunch the app once (`gesture.sh relaunch`). Expected: the lock stays lifted (you chose
+   "Not tonight" for tonight). On invented data the meals, search results and the Stuck list
+   go back to how they started: expected, not a bug.
 
 ## Report
 
