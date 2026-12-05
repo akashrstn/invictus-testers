@@ -25,6 +25,15 @@ gh workflow run agent-testers.yml -f source_repo=you/app -f app_id=com.you.app \
 | `replay_traces`, `replay_times` | Experimental, Android: no agent. The traces kept in a folder of the repo are replayed `replay_times` times each (20 by default) on each persona's phone, with no model ([docs/replay.md](../docs/replay.md#replay-kept-traces-many-times)) |
 | `map` | Experimental, Android: map every screen first. `robot`: a robot with no model, free. `robot+agent`: the robot, then an agent only for the forms it could not pass. Use one persona ([docs/dashboard.md](dashboard.md)) |
 
+**iOS version and macOS runner.** An iOS persona runs on the iOS major version in
+personas.json (18 for most). For an app whose minimum iOS is higher, add `@<major>` to the
+persona in `ios_personas`: `-f ios_personas=noah@26,clara@26` runs both on the newest iOS 26
+runtime of the runner. The iOS jobs run on `macos-15` (Apple silicon) unless the file
+`.github/macos-runner` names another runner label, such as `macos-15-intel` when the Apple
+silicon pool does not assign jobs ("The job was not acquired by Runner of type hosted").
+On an Intel runner the simulator is x86_64 while the automatic iOS build is arm64 only, so
+use `ios_build` with a build for the runner's own architecture (`ARCHS=$(uname -m)`).
+
 **Supported out of the box** (detected automatically):
 
 | Framework | Android | iOS Simulator |

@@ -12,7 +12,7 @@ on:
         description: Android personas from personas.json (comma-separated, all = every Android persona, none = skip Android)
         default: "anna,malik"
       ios_personas:
-        description: iOS personas from personas.json (comma-separated, all = every iOS persona, none = skip iOS)
+        description: "iOS personas from personas.json (comma-separated, all = every iOS persona, none = skip iOS). id@26 runs that persona on iOS 26"
         default: "clara,jonas"
       web_personas:
         description: Web personas from personas.json, a phone's browser on web_url (comma-separated, all = every web persona, none = skip the web)
@@ -101,6 +101,7 @@ jobs:
       android: ${{ steps.m.outputs.android }}
       ios: ${{ steps.m.outputs.ios }}
       web: ${{ steps.m.outputs.web }}
+      macos: ${{ steps.m.outputs.macos }}
     steps:
       - uses: actions/checkout@v4
       - name: Check setup
@@ -123,6 +124,8 @@ jobs:
           { PERSONAS="$A" PLATFORM=android python3 scripts/matrix.py
             PERSONAS="$I" PLATFORM=ios python3 scripts/matrix.py
             PERSONAS="$W" PLATFORM=web python3 scripts/matrix.py; } >> "$GITHUB_OUTPUT"
+          # The macOS runner of the iOS jobs: .github/macos-runner if present (docs/configuration.md)
+          echo "macos=$(tr -d ' \n' 2>/dev/null < .github/macos-runner || true)" | sed 's/=$/=macos-15/' >> "$GITHUB_OUTPUT"
           case "$(printf '%s' "$W" | tr -d ' ,')" in ""|none) ;; *) case "$U" in https://*|http://*) ;; *) echo "::error::web_personas needs web_url (https://...)"; exit 1 ;; esac ;; esac
 
   build-android:
@@ -193,7 +196,7 @@ jobs:
   build-ios:
     needs: plan
     if: needs.plan.outputs.ios != '[]'
-    runs-on: macos-15
+    runs-on: ${{ needs.plan.outputs.macos }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -379,10 +382,15 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "results-${{ matrix.persona }}", path: results.enc/, retention-days: 14 }
+      - name: Fail if the agent never reached the model
+        if: always() && env.AGENT_FATAL != ''
+        run: |
+          echo "::error title=${{ matrix.persona }}::The agent did not run (${AGENT_FATAL}): nothing was tested. See the annotation above."
+          exit 1
 
   ios:
     needs: [plan, build-ios]
-    runs-on: macos-15
+    runs-on: ${{ needs.plan.outputs.macos }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -484,6 +492,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "results-${{ matrix.persona }}", path: results.enc/, retention-days: 14 }
+      - name: Fail if the agent never reached the model
+        if: always() && env.AGENT_FATAL != ''
+        run: |
+          echo "::error title=${{ matrix.persona }}::The agent did not run (${AGENT_FATAL}): nothing was tested. See the annotation above."
+          exit 1
 
   web:
     needs: plan
@@ -556,3 +569,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "results-${{ matrix.persona }}", path: results.enc/, retention-days: 14 }
+      - name: Fail if the agent never reached the model
+        if: always() && env.AGENT_FATAL != ''
+        run: |
+          echo "::error title=${{ matrix.persona }}::The agent did not run (${AGENT_FATAL}): nothing was tested. See the annotation above."
+          exit 1

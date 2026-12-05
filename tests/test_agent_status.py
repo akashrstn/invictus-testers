@@ -109,6 +109,18 @@ class Output(unittest.TestCase):
         self.assertIn("::error title=anna could not sign in to the model API::", out)
         self.assertIn("gh secret set LLM_API_KEY", out)
 
+    def test_refused_token_marks_the_job_to_fail(self):
+        env_file = Path(tempfile.mkdtemp()) / "env"
+        self.run_script({"subtype": "success", "is_error": True, "result": "Invalid API key"},
+                        env={"GITHUB_ACTIONS": "true", "GITHUB_ENV": str(env_file)})
+        self.assertEqual(env_file.read_text(encoding="utf-8"), "AGENT_FATAL=auth\n")
+
+    def test_finished_run_does_not_mark_the_job(self):
+        env_file = Path(tempfile.mkdtemp()) / "env"
+        self.run_script({"subtype": "success", "is_error": False, "num_turns": 3, "result": "ok"},
+                        env={"GITHUB_ACTIONS": "true", "GITHUB_ENV": str(env_file)})
+        self.assertFalse(env_file.exists())
+
     def test_plain_line_on_your_machine(self):
         out, _ = self.run_script({"subtype": "success", "is_error": True, "result": "Credit balance is too low"})
         self.assertEqual(out.strip(), "WARNING: anna: found no API credit")
