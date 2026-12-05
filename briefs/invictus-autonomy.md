@@ -35,9 +35,10 @@ not test that, and do not report it. The rows in Activity are invented.
    was undone. Tap Done, open Activity again: a new row on top should say the capture was
    undone, and the row you undid should offer no second Undo. Rows with nothing to undo must
    not show the button.
-7. Close Settings and open the night screen from Today (the row that offers to plan tomorrow),
-   then the step "Review and send": the shift you undid should now wait in the review inbox.
-   Say whether it does and how it reads there.
+7. Close Settings. If Today shows a row that offers to plan tomorrow (it shows only in the
+   evening by the simulator's clock), open it, then the step "Review and send": the shift you
+   undid should now wait in the review inbox. Say whether it does and how it reads there. If
+   the row is not there, say so and move on: not a bug.
 8. Relaunch the app once (`gesture.sh relaunch`). Expected: the lock stays lifted. On invented
    data the levels and the Activity rows go back to how they started: expected, not a bug.
 
