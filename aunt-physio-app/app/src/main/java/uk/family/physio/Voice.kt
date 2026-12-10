@@ -33,7 +33,12 @@ class Voice(private val ctx: Context) {
         (ctx.assets.list("audio") ?: emptyArray()).filter { it.endsWith(".mp3") }
             .map { it.removeSuffix(".mp3") }.toSet()
 
-    private val tts: TextToSpeech = TextToSpeech(ctx, { status -> onInit(status) }, GOOGLE_TTS)
+    // Prefer Google's engine (it has Malayalam); otherwise the phone's default engine.
+    private val tts: TextToSpeech = run {
+        val hasGoogle = runCatching { ctx.packageManager.getPackageInfo(GOOGLE_TTS, 0) }.isSuccess
+        if (hasGoogle) TextToSpeech(ctx, { status -> onInit(status) }, GOOGLE_TTS)
+        else TextToSpeech(ctx) { status -> onInit(status) }
+    }
 
     private fun onInit(status: Int) {
         if (status != TextToSpeech.SUCCESS) { _state.value = State.NO_MALAYALAM; return }
@@ -44,6 +49,7 @@ class Voice(private val ctx: Context) {
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String) {}
             override fun onDone(id: String) { pending.remove(id)?.complete(Unit) }
+            override fun onStop(id: String, interrupted: Boolean) { pending.remove(id)?.complete(Unit) }
             @Deprecated("Deprecated in Java")
             override fun onError(id: String) { pending.remove(id)?.complete(Unit) }
         })
@@ -51,7 +57,10 @@ class Voice(private val ctx: Context) {
 
     /** Speak and wait until finished (or a sensible timeout). */
     suspend fun say(key: String, text: String) {
-        if (key in clips) { playClip(key); return }
+        if (key in clips) {
+            // A bad recording must never crash a session: fall back to the voice below.
+            if (runCatching { playClip(key) }.isSuccess) return
+        }
         if (_state.value != State.MALAYALAM_OK) { beep(); return }
         val id = "u${counter++}"
         val done = CompletableDeferred<Unit>()

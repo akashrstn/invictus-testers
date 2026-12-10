@@ -120,7 +120,7 @@ fun PillButton(
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(text, style = MaterialTheme.typography.labelLarge)
-            if (sub != null) Text(sub, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+            if (sub != null) Text(sub, style = MaterialTheme.typography.labelMedium, maxLines = 2,
                 overflow = TextOverflow.Ellipsis, color = content)
         }
     }
@@ -532,6 +532,15 @@ fun GuidedScreen(
         view.keepScreenOn = true
         onDispose { view.keepScreenOn = false }
     }
+    // A phone call or the screen turning off pauses the session; she resumes with the button.
+    val guidedLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(guidedLifecycle) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
+            if (ev == androidx.lifecycle.Lifecycle.Event.ON_PAUSE && !paused) { paused = true; voice.stop() }
+        }
+        guidedLifecycle.lifecycle.addObserver(obs)
+        onDispose { guidedLifecycle.lifecycle.removeObserver(obs) }
+    }
 
     LaunchedEffect(e.id) {
         suspend fun waitWhilePaused() { while (paused) delay(150) }
@@ -610,7 +619,7 @@ private fun RepTrack(total: Int, current: Int) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (i in 1..total) {
             Box(Modifier.weight(1f).height(14.dp).clip(RoundedCornerShape(7.dp)).background(
-                when { i < current -> c.onBackground; i == current -> c.primary; else -> c.outlineVariant }))
+                when { i < current -> c.onBackground; i == current -> c.primary; else -> c.outline }))
         }
     }
 }

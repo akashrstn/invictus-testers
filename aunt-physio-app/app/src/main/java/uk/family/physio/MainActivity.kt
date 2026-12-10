@@ -176,7 +176,7 @@ fun App(services: AppServices, demoScreen: String?, onInstallVoice: () -> Unit) 
         val obs = LifecycleEventObserver { _, ev ->
             if (ev == Lifecycle.Event.ON_RESUME) {
                 val now = LocalDate.now()
-                if (now != today) today = now
+                if (now != today) { today = now; go(Screen.Today) }
             }
         }
         lifecycle.lifecycle.addObserver(obs)

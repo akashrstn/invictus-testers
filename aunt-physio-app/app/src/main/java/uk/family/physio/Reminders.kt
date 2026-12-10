@@ -94,6 +94,10 @@ object Reminders {
         if (exercises.isEmpty()) return
         val done = DoneStore(ctx).doneOn(LocalDate.now()).count { id -> exercises.any { it.id == id } }
         if (!shouldNotify(slot, done, exercises.size)) return
+        // She was told to stop for today after reporting more pain: don't nag her later.
+        val today = java.time.LocalDate.now()
+        if (runCatching { PrefsFeelingLog(ctx).between(today, today) }.getOrDefault(emptyList())
+                .any { it.feeling == Feeling.WORSE }) return
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED) return
