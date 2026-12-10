@@ -152,15 +152,15 @@ fun App(
     }
 
     val doneCount = exercises.count { it.id in done }
-    // This week's lamps: one per day (Mon..Sun), lit when every exercise was done that day.
+    // This week, Monday to Sunday: a day is inked in when every exercise was done.
     val monday = today.minusDays((today.dayOfWeek.value - 1).toLong())
     val week = (0..6).map { d ->
         val day = monday.plusDays(d.toLong())
-        when {
+        DayMark(day, when {
             day.isAfter(today) -> null
             day == today -> doneCount == exercises.size
             else -> exercises.all { it.id in store.doneOn(day) }
-        }
+        })
     }
     when (screen) {
         Screen.Home -> HomeScreen(
@@ -195,7 +195,7 @@ fun App(
             )
         }
         Screen.AllDone -> AllDoneScreen(
-            doneCount, exercises.size, voice, week,
+            doneCount, exercises.size, voice, week, today,
             onShare = { onShare(doneCount, exercises.size) },
             onHome = { go(Screen.Home) },
         )

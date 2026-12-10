@@ -15,7 +15,7 @@ shot() { # name screen done
 run_set() { # suffix
   shot "1-home$1" home 3
   shot "2-exercise$1" "detail:3" 3
-  shot "3-guided$1" "guided:3" 3 9
+  shot "3-guided$1" "guided:3" 3 30
   shot "4-alldone$1" alldone 7
 }
 adb shell cmd uimode night no

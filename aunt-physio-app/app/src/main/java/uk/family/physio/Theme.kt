@@ -8,6 +8,10 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
@@ -42,18 +46,27 @@ private val Dark = darkColorScheme(
     error = Color(0xFFF06A82), onError = Color(0xFF1B1918),
 )
 
-// Material type roles, every size one step larger than default (and in sp, so the
-// phone's own font-size setting still applies on top).
+// Baloo Chettan 2: a rounded face with full Malayalam and Latin, the Malayalam partner of the
+// Invictus rounded display stack. One variable font file, weights set through variation axes.
+@OptIn(ExperimentalTextApi::class)
+private fun bc(w: Int) = Font(R.font.baloo_chettan2, FontWeight(w),
+    variationSettings = FontVariation.Settings(FontVariation.weight(w)))
+val Baloo = FontFamily(bc(400), bc(500), bc(600), bc(700), bc(800))
+
+// Material type roles, larger than default; sp so her phone's text-size setting still applies.
+private fun t(size: Int, line: Int, w: FontWeight) =
+    TextStyle(fontFamily = Baloo, fontSize = size.sp, lineHeight = line.sp, fontWeight = w)
 private val Big = Typography(
-    displayLarge = TextStyle(fontSize = 120.sp, lineHeight = 128.sp, fontWeight = FontWeight.Bold),
-    headlineLarge = TextStyle(fontSize = 32.sp, lineHeight = 44.sp, fontWeight = FontWeight.Bold),
-    headlineMedium = TextStyle(fontSize = 28.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold),
-    titleLarge = TextStyle(fontSize = 24.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold),
-    titleMedium = TextStyle(fontSize = 21.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold),
-    bodyLarge = TextStyle(fontSize = 21.sp, lineHeight = 33.sp),
-    bodyMedium = TextStyle(fontSize = 17.sp, lineHeight = 25.sp),
-    labelLarge = TextStyle(fontSize = 23.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold),
-    labelMedium = TextStyle(fontSize = 15.sp, lineHeight = 20.sp),
+    displayLarge = t(150, 150, FontWeight.ExtraBold),
+    displayMedium = t(96, 96, FontWeight.ExtraBold),
+    headlineLarge = t(30, 40, FontWeight.ExtraBold),
+    headlineMedium = t(26, 36, FontWeight.Bold),
+    titleLarge = t(22, 31, FontWeight.Bold),
+    titleMedium = t(20, 28, FontWeight.Bold),
+    bodyLarge = t(20, 31, FontWeight.Medium),
+    bodyMedium = t(18, 26, FontWeight.Medium),
+    labelLarge = t(22, 28, FontWeight.ExtraBold),
+    labelMedium = t(16, 20, FontWeight.Bold),
 )
 
 @Composable
