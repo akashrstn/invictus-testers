@@ -342,15 +342,15 @@ private fun ExerciseTile(e: Exercise, isDone: Boolean, video: Uri?, onClick: () 
         border = BorderStroke(1.dp, c.outlineVariant),
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            ExerciseThumb(e, video, Modifier.size(96.dp))
-            Spacer(Modifier.width(16.dp))
+            ExerciseThumb(e, video, Modifier.size(64.dp))
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(e.nameMl, style = MaterialTheme.typography.titleLarge, color = c.onSurface)
                 Spacer(Modifier.height(2.dp))
                 Text(Ml.repsLabel(e), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
             }
-            Spacer(Modifier.width(12.dp))
-            DoneTick(isDone, 56.dp)
+            Spacer(Modifier.width(8.dp))
+            DoneTick(isDone, 48.dp)
         }
     }
 }
@@ -577,7 +577,8 @@ fun GuidedScreen(
                         modifier = Modifier.padding(bottom = 28.dp))
                 }
             }
-            Text(cue.caption, style = MaterialTheme.typography.titleLarge, color = c.onBackground)
+            // "6 of 10" is already on screen as the big number; show the caption only for other cues.
+            if (repNow == 0 || cue.countdown) Text(cue.caption, style = MaterialTheme.typography.titleLarge, color = c.onBackground)
             RepTrack(total = e.reps, current = repNow)
             Row(verticalAlignment = Alignment.Top) {
                 Icon(painterResource(R.drawable.ic_voice), null, Modifier.size(28.dp).padding(top = 2.dp),
