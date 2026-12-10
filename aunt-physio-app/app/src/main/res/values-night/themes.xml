@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.Physio" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#1B1918</item>
+    </style>
+</resources>

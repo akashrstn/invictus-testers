@@ -12,6 +12,14 @@ data class Exercise(
     val holdSec: Int,
     val sides: Boolean,
     val repSec: Int,
+    /** Numbered how-to steps shown on the exercise screen (Malayalam), and English for the family. */
+    val steps: List<String> = emptyList(),
+    val stepsEn: List<String> = emptyList(),
+    /** "Be careful" lines (Malayalam / English). */
+    val cautions: List<String> = emptyList(),
+    val cautionsEn: List<String> = emptyList(),
+    /** Which library level this dose came from. */
+    val level: Level = Level.NORMAL,
 )
 
 /**

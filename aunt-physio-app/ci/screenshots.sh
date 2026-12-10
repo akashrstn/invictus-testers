@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs inside the emulator job: installs the APK and captures each screen,
+# Runs inside the emulator job: installs the APK and captures each screen
+# (demo_screen values: home, exercise:N, guided:N, feeling:N, alldone, family),
 # in light, dark and at 1.3x font size (impeccable android.md verification pass).
 set -u
 APK="$1"; OUT="$2"; PKG=uk.family.physio
@@ -14,9 +15,11 @@ shot() { # name screen done
 }
 run_set() { # suffix
   shot "1-home$1" home 3
-  shot "2-exercise$1" "detail:3" 3
+  shot "2-exercise$1" "exercise:3" 3
   shot "3-guided$1" "guided:3" 3 30
-  shot "4-alldone$1" alldone 7
+  shot "4-feeling$1" "feeling:3" 4
+  shot "5-alldone$1" alldone 7
+  shot "6-family$1" family 3
 }
 adb shell cmd uimode night no
 run_set ""
@@ -34,7 +37,7 @@ adb shell am broadcast -n $PKG/.Reminders\$ReminderReceiver --ei slot 1 || true
 sleep 2
 timeout 20 adb shell cmd statusbar expand-notifications
 sleep 3
-adb exec-out screencap -p > "$OUT/5-reminder.png"
+adb exec-out screencap -p > "$OUT/7-reminder.png"
 adb shell cmd statusbar collapse
 # Did the reminder alarms get scheduled?
 timeout 30 adb shell dumpsys alarm | grep -A3 "$PKG" | head -40 > "$OUT/alarms.txt" || true

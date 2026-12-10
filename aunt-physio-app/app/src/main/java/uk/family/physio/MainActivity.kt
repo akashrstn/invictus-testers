@@ -2,7 +2,9 @@ package uk.family.physio
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
@@ -13,63 +15,68 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+/** Created once per process, so the voice survives a dark-mode switch or other recreation. */
+private var sharedServices: AppServices? = null
+
+private fun servicesFor(ctx: Context): AppServices = sharedServices ?: AppServices(
+    plan = JsonPlanRepo(ctx),
+    media = FileMediaRepo(ctx),
+    feelings = PrefsFeelingLog(ctx),
+    settings = PrefsSettingsRepo(ctx),
+    done = DoneStore(ctx),
+    report = TextReportBuilder(),
+    voice = Voice(ctx),
+).also { sharedServices = it }
+
 class MainActivity : ComponentActivity() {
-    private lateinit var voice: Voice
+    private lateinit var services: AppServices
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        voice = Voice(applicationContext)
-        Reminders.ensureChannel(this)
+        services = servicesFor(applicationContext)
         Reminders.scheduleAll(this)
-
-        val exercises = ExerciseRepo.load(this)
-        val store = DoneStore(this)
 
         // Screenshot/demo hooks used only by the CI emulator run.
         val demoScreen = intent.getStringExtra("demo_screen")
         val demoDone = intent.getIntExtra("demo_done", -1)
         if (demoDone >= 0) {
             val today = LocalDate.now()
-            exercises.forEachIndexed { i, e -> store.setDone(today, e.id, i < demoDone) }
+            services.plan.todaysExercises().forEachIndexed { i, e ->
+                services.done.setDone(today, e.id, i < demoDone)
+            }
         }
 
         setContent {
             PhysioTheme {
-                App(exercises, store, voice, demoScreen,
-                    onShare = { done, total -> shareStatus(done, total) },
-                    onInstallVoice = { installVoice() })
+                App(services, demoScreen, onInstallVoice = { installVoice() })
             }
         }
     }
 
     override fun onDestroy() {
-        if (isFinishing) voice.shutdown()
-        super.onDestroy()
-    }
-
-    private fun shareStatus(done: Int, total: Int) {
-        val date = LocalDate.now().format(DateTimeFormatter.ofPattern("d MMM", Locale.UK))
-        val text = if (done >= total)
-            "✅ ഇന്നത്തെ എല്ലാ വ്യായാമങ്ങളും ചെയ്തു ($done/$total)\n✅ All physio exercises done today, $date."
-        else "ഇന്ന് $total-ൽ $done വ്യായാമങ്ങൾ ചെയ്തു.\nDid $done of $total physio exercises today, $date."
-        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-        // Straight to WhatsApp when it is installed; otherwise the normal share sheet.
-        val wa = Intent(send).setPackage("com.whatsapp")
-        try { startActivity(wa) } catch (_: ActivityNotFoundException) {
-            startActivity(Intent.createChooser(send, "വീട്ടുകാരെ അറിയിക്കാം"))
+        if (isFinishing) {
+            services.voice.shutdown()
+            sharedServices = null
         }
+        super.onDestroy()
     }
 
     private fun installVoice() {
@@ -80,124 +87,221 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+// ---------- outside the app: phone, web, WhatsApp ----------
+
+private fun safeStart(ctx: Context, i: Intent): Boolean =
+    try { ctx.startActivity(i); true } catch (_: ActivityNotFoundException) { false }
+
+private fun dial(ctx: Context, number: String) {
+    val n = number.filter { it.isDigit() || it == '+' }
+    safeStart(ctx, Intent(Intent.ACTION_DIAL, Uri.parse("tel:$n")))
+}
+
+private fun openLink(ctx: Context, url: String) {
+    val u = url.trim().let { if (it.startsWith("http://") || it.startsWith("https://")) it else "https://$it" }
+    safeStart(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(u)))
+}
+
+private fun statusText(done: Int, total: Int): String {
+    val date = LocalDate.now().format(DateTimeFormatter.ofPattern("d MMM", Locale.UK))
+    return if (total > 0 && done >= total)
+        "ഇന്നത്തെ എല്ലാ വ്യായാമങ്ങളും ചെയ്തു ($done/$total)\nAll physio exercises done today, $date."
+    else "ഇന്ന് $total-ൽ $done വ്യായാമങ്ങൾ ചെയ്തു.\nDid $done of $total physio exercises today, $date."
+}
+
+/** Straight into the family's WhatsApp chat when a number is set; otherwise WhatsApp or the share sheet. */
+private fun tellFamily(ctx: Context, whatsAppNumber: String?, done: Int, total: Int) {
+    val text = statusText(done, total)
+    val digits = whatsAppNumber?.filter { it.isDigit() }.orEmpty()
+    if (digits.isNotEmpty() &&
+        safeStart(ctx, Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits?text=" + Uri.encode(text))))
+    ) return
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+    if (!safeStart(ctx, Intent(send).setPackage("com.whatsapp"))) {
+        safeStart(ctx, Intent.createChooser(send, "വീട്ടുകാരെ അറിയിക്കാം"))
+    }
+}
+
+// ---------- navigation ----------
+
 /** Screens, one thing at a time. */
 sealed interface Screen {
-    data object Home : Screen
+    data object Today : Screen
     data class Detail(val index: Int) : Screen
     data class Guided(val index: Int) : Screen
+    data class HowFelt(val index: Int) : Screen
     data object AllDone : Screen
+    data object Family : Screen
 }
 
+/** Also the demo_screen values: home, exercise:N, guided:N, feeling:N, alldone, family. */
 private fun encode(s: Screen): String = when (s) {
-    Screen.Home -> "home"
-    is Screen.Detail -> "detail:${s.index}"
-    is Screen.Guided -> "detail:${s.index}" // never restore into a running timer
+    Screen.Today -> "home"
+    is Screen.Detail -> "exercise:${s.index}"
+    is Screen.Guided -> "guided:${s.index}"
+    is Screen.HowFelt -> "feeling:${s.index}"
     Screen.AllDone -> "alldone"
+    Screen.Family -> "family"
 }
 
-private fun decode(v: String): Screen = when {
-    v.startsWith("detail:") -> Screen.Detail(v.removePrefix("detail:").toIntOrNull() ?: 0)
-    v.startsWith("guided:") -> Screen.Guided(v.removePrefix("guided:").toIntOrNull() ?: 0)
-    v == "alldone" -> Screen.AllDone
-    else -> Screen.Home
+private fun decode(v: String): Screen {
+    fun idx(prefix: String) = v.removePrefix(prefix).toIntOrNull() ?: 0
+    return when {
+        v.startsWith("exercise:") -> Screen.Detail(idx("exercise:"))
+        v.startsWith("detail:") -> Screen.Detail(idx("detail:"))
+        v.startsWith("guided:") -> Screen.Guided(idx("guided:"))
+        v.startsWith("feeling:") -> Screen.HowFelt(idx("feeling:"))
+        v == "alldone" -> Screen.AllDone
+        v == "family" -> Screen.Family
+        else -> Screen.Today
+    }
 }
+
+private const val UI_PREFS = "ui"
+private const val ASKED_NOTIFY = "asked_notify"
 
 @Composable
-fun App(
-    exercises: List<Exercise>,
-    store: DoneStore,
-    voice: Voice,
-    demoScreen: String?,
-    onShare: (Int, Int) -> Unit,
-    onInstallVoice: () -> Unit,
-) {
+fun App(services: AppServices, demoScreen: String?, onInstallVoice: () -> Unit) {
+    val ctx = LocalContext.current
     var saved by rememberSaveable { mutableStateOf(demoScreen ?: "home") }
     val screen = decode(saved)
-    fun go(s: Screen) { saved = if (s is Screen.Guided) "guided:${s.index}" else encode(s) }
+    fun go(s: Screen) { saved = encode(s) }
 
-    // Re-read the date whenever the app comes back to the front, so an app left open
-    // overnight starts the new day with no ticks.
+    // Re-read the date (and the family's plan and settings) whenever the app comes back to the
+    // front, so an app left open overnight starts the new day with no ticks.
     var today by remember { mutableStateOf(LocalDate.now()) }
-    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    androidx.compose.runtime.DisposableEffect(lifecycle) {
-        val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
-            if (ev == androidx.lifecycle.Lifecycle.Event.ON_RESUME) today = LocalDate.now()
+    var refresh by remember { mutableIntStateOf(0) }
+    val lifecycle = LocalLifecycleOwner.current
+    DisposableEffect(lifecycle) {
+        val obs = LifecycleEventObserver { _, ev ->
+            if (ev == Lifecycle.Event.ON_RESUME) {
+                val now = LocalDate.now()
+                if (now != today) today = now
+            }
         }
         lifecycle.lifecycle.addObserver(obs)
         onDispose { lifecycle.lifecycle.removeObserver(obs) }
     }
-    var done by remember(today) { mutableStateOf(store.doneOn(today)) }
-    fun setDone(id: String, value: Boolean) { store.setDone(today, id, value); done = store.doneOn(today) }
+
+    val exercises = remember(today, refresh) { services.plan.todaysExercises() }
+    val settings = remember(refresh) { services.settings.load() }
+    val placeholder = remember(exercises) {
+        val ids = exercises.map { it.id }.toSet()
+        services.plan.library().any { it.id in ids && it.placeholder }
+    }
+    var done by remember(today, refresh) { mutableStateOf(services.done.doneOn(today)) }
+    fun setDone(id: String, value: Boolean) {
+        services.done.setDone(today, id, value)
+        done = services.done.doneOn(today)
+    }
     fun nextIndex(after: Int = -1): Int? =
         (exercises.indices.filter { it > after } + exercises.indices.filter { it <= after })
             .firstOrNull { exercises[it].id !in done }
+    fun goNext(after: Int) { nextIndex(after)?.let { go(Screen.Detail(it)) } ?: go(Screen.AllDone) }
 
+    val voice = services.voice
     val voiceState by voice.state.collectAsState()
 
     // Ask once for notification permission (Android 13+), so reminders can show.
+    val prefs = remember { ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE) }
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        store.setFirstRunDone()
+        prefs.edit().putBoolean(ASKED_NOTIFY, true).apply()
     }
     LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= 33 && !store.firstRunDone() && demoScreen == null) {
+        if (Build.VERSION.SDK_INT >= 33 && demoScreen == null && !prefs.getBoolean(ASKED_NOTIFY, false)) {
             askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
-    BackHandler(enabled = screen != Screen.Home) {
+    val callNumber = settings.callNumber?.takeIf { it.isNotBlank() }
+    val onCall: (() -> Unit)? = callNumber?.let { n -> { dial(ctx, n) } }
+
+    BackHandler(enabled = screen != Screen.Today) {
         when (screen) {
             is Screen.Guided -> { voice.stop(); go(Screen.Detail(screen.index)) }
-            else -> go(Screen.Home)
+            Screen.Family -> { refresh++; go(Screen.Today) }
+            else -> go(Screen.Today)
         }
     }
 
     val doneCount = exercises.count { it.id in done }
-    // This week, Monday to Sunday: a day is inked in when every exercise was done.
-    val monday = today.minusDays((today.dayOfWeek.value - 1).toLong())
-    val week = (0..6).map { d ->
-        val day = monday.plusDays(d.toLong())
-        DayMark(day, when {
-            day.isAfter(today) -> null
-            day == today -> doneCount == exercises.size
-            else -> exercises.all { it.id in store.doneOn(day) }
-        })
+    // This week, Monday to Sunday: a day is ticked when every exercise in her plan was done.
+    val week = remember(today, done, exercises) {
+        val monday = today.minusDays((today.dayOfWeek.value - 1).toLong())
+        (0..6).map { d ->
+            val day = monday.plusDays(d.toLong())
+            DayMark(day, when {
+                day.isAfter(today) -> null
+                exercises.isEmpty() -> false
+                else -> {
+                    val ids = if (day == today) done else services.done.doneOn(day)
+                    exercises.all { it.id in ids }
+                }
+            })
+        }
     }
-    when (screen) {
-        Screen.Home -> HomeScreen(
-            exercises, done, today, voiceState, week,
+
+    // An exercise screen with no exercises (all turned off) falls back to Today.
+    val needsExercise = screen is Screen.Detail || screen is Screen.Guided || screen is Screen.HowFelt
+    val shown = if (needsExercise && exercises.isEmpty()) Screen.Today else screen
+
+    when (shown) {
+        Screen.Today -> TodayScreen(
+            exercises = exercises, done = done, today = today, placeholder = placeholder,
+            voiceState = voiceState,
+            videoFor = { services.media.videoFor(it) },
             onOpen = { go(Screen.Detail(it)) },
-            onStart = { nextIndex()?.let { go(Screen.Detail(it)) } ?: go(Screen.AllDone) },
-            onShare = { onShare(doneCount, exercises.size) },
+            onStart = { goNext(-1) },
+            onCall = onCall,
             onInstallVoice = onInstallVoice,
+            onFamily = { go(Screen.Family) },
         )
         is Screen.Detail -> {
-            val i = screen.index.coerceIn(exercises.indices)
-            DetailScreen(
-                exercises[i], i, exercises.size, exercises[i].id in done,
+            val i = shown.index.coerceIn(0, exercises.lastIndex)
+            val e = exercises[i]
+            ExerciseScreen(
+                e, i, exercises.size, e.id in done,
+                video = services.media.videoFor(e.id),
+                link = services.media.linkFor(e.id)?.takeIf { it.isNotBlank() },
+                onBack = { go(Screen.Today) },
                 onGuided = { go(Screen.Guided(i)) },
-                onDone = {
-                    setDone(exercises[i].id, true)
-                    nextIndex(i)?.let { go(Screen.Detail(it)) } ?: go(Screen.AllDone)
-                },
-                onUndo = { setDone(exercises[i].id, false) },
-                onHome = { go(Screen.Home) },
+                onSelfDone = { setDone(e.id, true); go(Screen.HowFelt(i)) },
+                onNext = { goNext(i) },
+                onUndo = { setDone(e.id, false) },
+                onOpenLink = { openLink(ctx, it) },
             )
         }
         is Screen.Guided -> {
-            val i = screen.index.coerceIn(exercises.indices)
+            val i = shown.index.coerceIn(0, exercises.lastIndex)
+            val e = exercises[i]
             GuidedScreen(
-                exercises[i], voice, praiseIndex = doneCount,
-                onFinished = {
-                    setDone(exercises[i].id, true)
-                    nextIndex(i)?.let { go(Screen.Detail(it)) } ?: go(Screen.AllDone)
-                },
+                e, voice, video = services.media.videoFor(e.id), praiseIndex = doneCount,
+                onFinished = { setDone(e.id, true); go(Screen.HowFelt(i)) },
                 onStop = { voice.stop(); go(Screen.Detail(i)) },
+            )
+        }
+        is Screen.HowFelt -> {
+            val i = shown.index.coerceIn(0, exercises.lastIndex)
+            val e = exercises[i]
+            FeelingScreen(
+                e,
+                onPick = { f ->
+                    services.feelings.record(FeelingEntry(today, e.id, f))
+                    if (f != Feeling.WORSE) goNext(i)
+                },
+                onCall = onCall,
+                // Worse means stop for today, so she goes back to Today rather than on.
+                onAfterWorse = { if (nextIndex() == null) go(Screen.AllDone) else go(Screen.Today) },
             )
         }
         Screen.AllDone -> AllDoneScreen(
             doneCount, exercises.size, voice, week, today,
-            onShare = { onShare(doneCount, exercises.size) },
-            onHome = { go(Screen.Home) },
+            onTell = { tellFamily(ctx, settings.whatsAppNumber, doneCount, exercises.size) },
+            onHome = { go(Screen.Today) },
+        )
+        Screen.Family -> FamilySettingsScreen(
+            services = services,
+            onClose = { refresh++; go(Screen.Today) },
         )
     }
 }

@@ -18,12 +18,11 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 
-/** Reminder times. PLACEHOLDER: change these to suit her day. */
-val REMINDER_TIMES: List<LocalTime> = listOf(LocalTime.of(9, 0), LocalTime.of(18, 0))
-
 object Reminders {
     const val CHANNEL = "exercise_reminders"
     private const val EXTRA_SLOT = "slot"
+    /** Most reminder times the family can set. Slots past the current count are cancelled. */
+    const val MAX_SLOTS = 6
 
     /** Next time [at] occurs strictly after [now]. Pure, unit tested. */
     fun nextTrigger(now: LocalDateTime, at: LocalTime): LocalDateTime {
@@ -35,20 +34,44 @@ object Reminders {
     fun shouldNotify(slot: Int, doneCount: Int, total: Int): Boolean =
         doneCount < total
 
-    fun scheduleAll(ctx: Context) {
-        REMINDER_TIMES.indices.forEach { schedule(ctx, it) }
-    }
+    /** The family's reminder times (sorted, no repeats, at most [MAX_SLOTS]). */
+    private fun times(ctx: Context): List<LocalTime> =
+        runCatching { PrefsSettingsRepo(ctx).load().reminderTimes }
+            .getOrElse { FamilySettings().reminderTimes }
+            .distinct().sorted().take(MAX_SLOTS)
 
-    fun schedule(ctx: Context, slot: Int) {
-        val at = REMINDER_TIMES.getOrNull(slot) ?: return
-        val whenLocal = nextTrigger(LocalDateTime.now(), at)
-        val millis = whenLocal.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val am = ctx.getSystemService(AlarmManager::class.java)
-        val pi = PendingIntent.getBroadcast(
+    private fun pendingFor(ctx: Context, slot: Int): PendingIntent =
+        PendingIntent.getBroadcast(
             ctx, slot,
             Intent(ctx, ReminderReceiver::class.java).putExtra(EXTRA_SLOT, slot),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+
+    /** Arms one alarm per reminder time and cancels any left over from a longer list. */
+    fun scheduleAll(ctx: Context) {
+        val times = times(ctx)
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        for (slot in 0 until MAX_SLOTS) {
+            val at = times.getOrNull(slot)
+            if (at != null) schedule(ctx, slot, at)
+            else {
+                val pi = pendingFor(ctx, slot)
+                am.cancel(pi)
+                pi.cancel()
+            }
+        }
+    }
+
+    fun schedule(ctx: Context, slot: Int) {
+        val at = times(ctx).getOrNull(slot) ?: return
+        schedule(ctx, slot, at)
+    }
+
+    private fun schedule(ctx: Context, slot: Int, at: LocalTime) {
+        val whenLocal = nextTrigger(LocalDateTime.now(), at)
+        val millis = whenLocal.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        val pi = pendingFor(ctx, slot)
         val exactOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
         if (exactOk) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, pi)
         else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, pi)
@@ -65,7 +88,10 @@ object Reminders {
     }
 
     fun show(ctx: Context, slot: Int) {
-        val exercises = ExerciseRepo.load(ctx)
+        // A slot that no longer exists (family removed that time) stays quiet.
+        if (slot >= times(ctx).size) return
+        val exercises = runCatching { JsonPlanRepo(ctx).todaysExercises() }.getOrElse { return }
+        if (exercises.isEmpty()) return
         val done = DoneStore(ctx).doneOn(LocalDate.now()).count { id -> exercises.any { it.id == id } }
         if (!shouldNotify(slot, done, exercises.size)) return
         if (Build.VERSION.SDK_INT >= 33 &&

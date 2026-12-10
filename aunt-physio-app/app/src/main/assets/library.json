@@ -1,0 +1,316 @@
+{
+  "_note": "PLACEHOLDER SET. A gentle, standard hip starter set, not her prescribed exercises. Replace with the sheet from her physio or GP, and set placeholder to false once a physio has checked an exercise. Fields: id (letters and _ only, also names audio/video files), nameMl, nameEn, position (lying|sitting|standing), steps (Malayalam, one short sentence each, shown numbered and read aloud joined), stepsEn, cautions (Malayalam 'be careful' lines), cautionsEn, placeholder, levels (EASY|NORMAL|HARDER -> reps, holdSec (0 = no hold), sides (true = left then right), repSec (seconds per rep when there is no hold)).",
+  "exercises": [
+    {
+      "id": "ankle_pumps",
+      "nameMl": "കണങ്കാൽ ചലിപ്പിക്കൽ",
+      "nameEn": "Ankle pumps",
+      "position": "lying",
+      "steps": [
+        "കിടന്നോ ഇരുന്നോ ചെയ്യാം.",
+        "രണ്ടു കാൽപ്പാദവും പതുക്കെ മുകളിലേക്ക് വലിക്കുക.",
+        "പിന്നെ പതുക്കെ താഴേക്ക് നീട്ടുക."
+      ],
+      "stepsEn": [
+        "Lie down or sit.",
+        "Slowly pull both feet up towards you.",
+        "Then slowly point them down."
+      ],
+      "cautions": [
+        "പതുക്കെ ചെയ്യുക, ധൃതി വേണ്ട."
+      ],
+      "cautionsEn": [
+        "Go slowly, no need to rush."
+      ],
+      "placeholder": true,
+      "levels": {
+        "EASY": {
+          "reps": 5,
+          "holdSec": 0,
+          "sides": false,
+          "repSec": 3
+        },
+        "NORMAL": {
+          "reps": 10,
+          "holdSec": 0,
+          "sides": false,
+          "repSec": 3
+        },
+        "HARDER": {
+          "reps": 15,
+          "holdSec": 0,
+          "sides": false,
+          "repSec": 3
+        }
+      }
+    },
+    {
+      "id": "buttock_squeeze",
+      "nameMl": "പിൻഭാഗം മുറുക്കൽ",
+      "nameEn": "Buttock squeeze",
+      "position": "lying",
+      "steps": [
+        "കട്ടിലിൽ മലർന്നു കിടക്കുക.",
+        "പിൻഭാഗത്തെ പേശികൾ മുറുക്കുക.",
+        "അങ്ങനെ തന്നെ കുറച്ചു നേരം വെക്കുക.",
+        "പിന്നെ അയച്ചു വിടുക."
+      ],
+      "stepsEn": [
+        "Lie on your back on the bed.",
+        "Squeeze your buttocks together.",
+        "Hold it there for the count.",
+        "Then relax."
+      ],
+      "cautions": [
+        "ശ്വാസം പിടിക്കരുത്. സാധാരണ പോലെ ശ്വസിക്കുക."
+      ],
+      "cautionsEn": [
+        "Don't hold your breath. Breathe normally."
+      ],
+      "placeholder": true,
+      "levels": {
+        "EASY": {
+          "reps": 5,
+          "holdSec": 3,
+          "sides": false,
+          "repSec": 0
+        },
+        "NORMAL": {
+          "reps": 10,
+          "holdSec": 5,
+          "sides": false,
+          "repSec": 0
+        },
+        "HARDER": {
+          "reps": 12,
+          "holdSec": 7,
+          "sides": false,
+          "repSec": 0
+        }
+      }
+    },
+    {
+      "id": "heel_slides",
+      "nameMl": "ഉപ്പൂറ്റി നിരക്കൽ",
+      "nameEn": "Heel slides",
+      "position": "lying",
+      "steps": [
+        "കട്ടിലിൽ മലർന്നു കിടക്കുക.",
+        "ഉപ്പൂറ്റി കിടക്കയിലൂടെ പതുക്കെ പിന്നിലേക്ക് നിരക്കി കാൽമുട്ട് മടക്കുക.",
+        "പിന്നെ കാൽ പതുക്കെ നിവർത്തുക."
+      ],
+      "stepsEn": [
+        "Lie on your back on the bed.",
+        "Slowly slide your heel towards your bottom, bending the knee.",
+        "Then slowly straighten the leg."
+      ],
+      "cautions": [
+        "വേദനയില്ലാതെ കഴിയുന്നത്ര മാത്രം മടക്കുക."
+      ],
+      "cautionsEn": [
+        "Only bend as far as you can without pain."
+      ],
+      "placeholder": true,
+      "levels": {
+        "EASY": {
+          "reps": 5,
+          "holdSec": 0,
+          "sides": true,
+          "repSec": 5
+        },
+        "NORMAL": {
+          "reps": 10,
+          "holdSec": 0,
+          "sides": true,
+          "repSec": 5
+        },
+        "HARDER": {
+          "reps": 12,
+          "holdSec": 0,
+          "sides": true,
+          "repSec": 5
+        }
+      }
+    },
+    {
+      "id": "leg_slide_out",
+      "nameMl": "കാൽ വശത്തേക്ക് നീക്കൽ",
+      "nameEn": "Leg slide out",
+      "position": "lying",
+      "steps": [
+        "കട്ടിലിൽ മലർന്നു കിടക്കുക.",
+        "കാൽ നേരെ വെച്ച് പതുക്കെ വശത്തേക്ക് നീക്കുക.",
+        "പിന്നെ തിരികെ കൊണ്ടുവരിക."
+      ],
+      "stepsEn": [
+        "Lie on your back on the bed.",
+        "Keep the leg straight and slowly slide it out to the side.",
+        "Then bring it back."
+      ],
+      "cautions": [
+        "തിരികെ കൊണ്ടുവരുമ്പോൾ കാൽ മറ്റേ കാലിനു മുകളിലൂടെ കടത്തരുത്."
+      ],
+      "cautionsEn": [
+        "When bringing it back, don't cross it over the other leg."
+      ],
+      "placeholder": true,
+      "levels": {
+        "EASY": {
+          "reps": 3,
+          "holdSec": 0,
+          "sides": true,
+          "repSec": 5
+        },
+        "NORMAL": {
+          "reps": 5,
+          "holdSec": 0,
+          "sides": true,
+          "repSec": 5
+        },
+        "HARDER": {
+          "reps": 8,
+          "holdSec": 0,
+          "sides": true,
+          "repSec": 5
+        }
+      }
+    },
+    {
+      "id": "sit_to_stand",
+      "nameMl": "കസേരയിൽ നിന്ന് എഴുന്നേൽക്കൽ",
+      "nameEn": "Sit to stand",
+      "position": "sitting",
+      "steps": [
+        "കിടന്നിടത്തു നിന്ന് പതുക്കെ എഴുന്നേറ്റ് ഒരു മിനിറ്റ് ഇരിക്കുക.",
+        "ഉയരമുള്ള, ഉറപ്പുള്ള കസേരയിൽ ഇരിക്കുക.",
+        "കൈ കസേരയിൽ കുത്തി പതുക്കെ എഴുന്നേൽക്കുക.",
+        "പിന്നെ പതുക്കെ ഇരിക്കുക."
+      ],
+      "stepsEn": [
+        "First sit up slowly from lying and wait a minute.",
+        "Sit on a tall, firm chair.",
+        "Push up with your hands on the chair and stand up slowly.",
+        "Then sit down slowly."
+      ],
+      "cautions": [
+        "തലകറക്കം തോന്നിയാൽ ഇരിക്കുക.",
+        "ചക്രമുള്ള കസേര ഉപയോഗിക്കരുത്."
+      ],
+      "cautionsEn": [
+        "If you feel dizzy, sit down.",
+        "Don't use a chair with wheels."
+      ],
+      "placeholder": true,
+      "levels": {
+        "EASY": {
+          "reps": 3,
+          "holdSec": 0,
+          "sides": false,
+          "repSec": 7
+        },
+        "NORMAL": {
+          "reps": 5,
+          "holdSec": 0,
+          "sides": false,
+          "repSec": 7
+        },
+        "HARDER": {
+          "reps": 8,
+          "holdSec": 0,
+          "sides": false,
+          "repSec": 7
+        }
+      }
+    },
+    {
+      "id": "standing_side_raise",
+      "nameMl": "നിന്നുകൊണ്ട് കാൽ വശത്തേക്ക്",
+      "nameEn": "Standing side leg raise",
+      "position": "standing",
+      "steps": [
+        "അടുക്കളയിലെ സ്ലാബിലോ ഉറപ്പുള്ള മേശയിലോ രണ്ടു കൈയും പിടിച്ചു നിൽക്കുക.",
+        "കാൽ പതുക്കെ വശത്തേക്ക് ഉയർത്തുക.",
+        "പിന്നെ തിരികെ കൊണ്ടുവരിക."
+      ],
+      "stepsEn": [
+        "Hold a kitchen worktop or sturdy table with both hands.",
+        "Slowly lift the leg out to the side.",
+        "Then bring it back."
+      ],
+      "cautions": [
+        "ശരീരം നേരെ വെക്കുക. വശത്തേക്ക് ചരിയരുത്.",
+        "ഫോൺ അടുത്ത് വെക്കുക."
+      ],
+      "cautionsEn": [
+        "Keep your body upright. Don't lean to the side.",
+        "Keep the phone nearby."
+      ],
+      "placeholder": true,
+      "levels": {
+        "EASY": {
+          "reps": 3,
+          "holdSec": 0,
+          "sides": true,
+          "repSec": 4
+        },
+        "NORMAL": {
+          "reps": 5,
+          "holdSec": 0,
+          "sides": true,
+          "repSec": 4
+        },
+        "HARDER": {
+          "reps": 8,
+          "holdSec": 0,
+          "sides": true,
+          "repSec": 4
+        }
+      }
+    },
+    {
+      "id": "standing_march",
+      "nameMl": "നിന്നുകൊണ്ട് കാൽമുട്ട് ഉയർത്തൽ",
+      "nameEn": "Standing march",
+      "position": "standing",
+      "steps": [
+        "അടുക്കളയിലെ സ്ലാബിലോ ഉറപ്പുള്ള മേശയിലോ രണ്ടു കൈയും പിടിച്ചു നിൽക്കുക.",
+        "ഒരു കാൽമുട്ട് പതുക്കെ ഉയർത്തി താഴ്ത്തുക.",
+        "പിന്നെ മറ്റേ കാൽമുട്ട്. മാറി മാറി ചെയ്യുക."
+      ],
+      "stepsEn": [
+        "Hold a kitchen worktop or sturdy table with both hands.",
+        "Slowly lift one knee, then lower it.",
+        "Then the other knee. Keep taking turns."
+      ],
+      "cautions": [
+        "കാൽമുട്ട് അരക്കെട്ടിനു മുകളിൽ ഉയർത്തരുത്.",
+        "ഫോൺ അടുത്ത് വെക്കുക."
+      ],
+      "cautionsEn": [
+        "Never lift the knee above hip height.",
+        "Keep the phone nearby."
+      ],
+      "placeholder": true,
+      "levels": {
+        "EASY": {
+          "reps": 3,
+          "holdSec": 0,
+          "sides": false,
+          "repSec": 4
+        },
+        "NORMAL": {
+          "reps": 5,
+          "holdSec": 0,
+          "sides": false,
+          "repSec": 4
+        },
+        "HARDER": {
+          "reps": 8,
+          "holdSec": 0,
+          "sides": false,
+          "repSec": 4
+        }
+      }
+    }
+  ]
+}
