@@ -27,7 +27,7 @@ class LogicTest {
     }
 
     @Test fun eveningReminderSkippedWhenAllDone() {
-        assertTrue(Reminders.shouldNotify(0, 7, 7))
+        assertFalse(Reminders.shouldNotify(0, 7, 7))
         assertFalse(Reminders.shouldNotify(1, 7, 7))
         assertTrue(Reminders.shouldNotify(1, 3, 7))
     }

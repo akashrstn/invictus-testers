@@ -117,7 +117,7 @@ private fun positionIcon(p: String) = when (p) {
 
 private fun positionMl(p: String) = when (p) {
     "sitting" -> "കസേരയിൽ ഇരുന്ന്"
-    "standing" -> "കസേരയിൽ പിടിച്ചു നിന്ന്"
+    "standing" -> "പിടിച്ചു നിന്ന്"
     else -> "കിടന്നുകൊണ്ട്"
 }
 
@@ -144,7 +144,6 @@ fun HomeScreen(
                 Column {
                     Text("ഇന്നത്തെ വ്യായാമങ്ങൾ", style = MaterialTheme.typography.headlineLarge,
                         modifier = Modifier.semantics { heading() })
-                    Text("Today's exercises", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
                     Text(today.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", ML)),
                         style = MaterialTheme.typography.titleMedium, color = c.onSurfaceVariant)
                 }
@@ -180,8 +179,8 @@ fun HomeScreen(
                     "Placeholder exercises: check with a UK physio or GP before relying on them.")
             }
         }
-        if (allDone) BigButton("📤 കുടുംബത്തെ അറിയിക്കുക", onShare)
-        else BigButton("▶  തുടങ്ങുക", onStart)
+        if (allDone) BigButton("📤 വീട്ടുകാരെ അറിയിക്കാം", onShare)
+        else BigButton("▶  തുടങ്ങാം", onStart)
     }
 }
 
@@ -223,7 +222,7 @@ fun DetailScreen(
     Page {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onHome, modifier = Modifier.heightIn(min = 56.dp)) {
-                Text("‹ എല്ലാം", style = MaterialTheme.typography.titleMedium)
+                Text("‹ പട്ടിക", style = MaterialTheme.typography.titleMedium)
             }
             Spacer(Modifier.weight(1f))
             Text("${index + 1} / $total", style = MaterialTheme.typography.titleMedium, color = c.onSurfaceVariant)
@@ -326,7 +325,8 @@ fun GuidedScreen(e: Exercise, voice: Voice, praiseIndex: Int = 0, onFinished: ()
 @Composable
 fun AllDoneScreen(done: Int, total: Int, voice: Voice, week: List<Boolean?>, onShare: () -> Unit, onHome: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    LaunchedEffect(Unit) { voice.say("all_done", Ml.ALL_DONE) }
+    var spoken by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { if (!spoken) { spoken = true; voice.say("all_done", Ml.ALL_DONE) } }
     Page {
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
@@ -348,8 +348,8 @@ fun AllDoneScreen(done: Int, total: Int, voice: Voice, week: List<Boolean?>, onS
             modifier = Modifier.fillMaxWidth().heightIn(min = 80.dp),
             shape = RoundedCornerShape(24.dp),
             colors = ButtonDefaults.buttonColors(containerColor = c.secondary, contentColor = c.onSecondary),
-        ) { Text("📤  കുടുംബത്തെ അറിയിക്കുക", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center) }
-        SecondButton("വീട്ടിലേക്ക്", onHome)
+        ) { Text("📤  വീട്ടുകാരെ അറിയിക്കാം", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center) }
+        SecondButton("ആദ്യ പേജിലേക്ക്", onHome)
     }
 }
 

@@ -41,33 +41,35 @@ object Ml {
     const val LEFT = "ഇടത് കാൽ"
     const val RIGHT = "വലത് കാൽ"
     const val GET_READY = "തയ്യാറാകൂ"
-    const val HOLD = "അങ്ങനെ പിടിക്കുക"
-    const val RELAX = "അയയ്ക്കുക"
+    const val HOLD = "അങ്ങനെ തന്നെ വെക്കൂ"
+    const val RELAX = "അയച്ചു വിടൂ"
     const val WELL_DONE = "നന്നായി ചെയ്തു"
     /** Warm praise, rotated after each exercise so it doesn't feel mechanical. */
-    val PRAISE = listOf("നന്നായി ചെയ്തു!", "മിടുക്കി!", "വളരെ നല്ലത്!", "അടിപൊളി!", "ഇതാണ് വേണ്ടത്!")
+    val PRAISE = listOf("നന്നായി ചെയ്തു!", "വളരെ നന്നായി!", "ഗംഭീരം!", "അങ്ങനെ തന്നെ!", "ഒന്നുകൂടി കഴിഞ്ഞു!")
     const val ALL_DONE = "ഇന്നത്തെ എല്ലാ വ്യായാമങ്ങളും കഴിഞ്ഞു. നന്നായി ചെയ്തു!"
 
     /** "10-ൽ 6" = 6 of 10 */
     fun of(n: Int, total: Int) = "$total-ൽ $n"
     fun repsLabel(e: Exercise): String {
-        val base = if (e.sides) "ഓരോ കാലും ${e.reps} തവണ" else "${e.reps} തവണ"
+        val base = if (e.sides) "ഓരോ കാലിനും ${e.reps} തവണ" else "${e.reps} തവണ"
         return if (e.holdSec > 0) "$base · ${e.holdSec} സെക്കൻഡ് പിടിക്കുക" else base
     }
 }
 
 object GuidedSession {
     const val RELAX_MS = 2500L
-    const val SIDE_PAUSE_MS = 1500L
+    const val SIDE_PAUSE_MS = 4000L
+    /** Time to put the phone down and get into position. Shown as a countdown. */
+    const val GET_READY_MS = 10_000L
 
     fun build(e: Exercise, praiseIndex: Int = 0): List<Cue> {
         val cues = mutableListOf<Cue>()
-        cues += Cue("intro_${e.id}", "${e.nameMl}. ${e.howMl}", "", Ml.GET_READY, null, 2000)
+        cues += Cue("intro_${e.id}", "${e.nameMl}. ${e.howMl}", "", Ml.GET_READY, null, GET_READY_MS, countdown = true)
         val sides: List<Pair<String?, String?>> =
             if (e.sides) listOf("side_left" to Ml.LEFT, "side_right" to Ml.RIGHT) else listOf(null to null)
         for ((sideKey, sideText) in sides) {
             if (sideKey != null && sideText != null) {
-                cues += Cue(sideKey, sideText, "", sideText, sideText, SIDE_PAUSE_MS)
+                cues += Cue(sideKey, sideText, "", sideText, sideText, SIDE_PAUSE_MS, countdown = true)
             }
             for (i in 1..e.reps) {
                 val caption = Ml.of(i, e.reps)

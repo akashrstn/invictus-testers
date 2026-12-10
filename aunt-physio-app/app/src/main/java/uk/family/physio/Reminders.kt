@@ -31,9 +31,9 @@ object Reminders {
         return if (today.isAfter(now)) today else today.plusDays(1)
     }
 
-    /** Morning reminder always; later ones only if she hasn't finished. Pure, unit tested. */
+    /** Remind only while something is left to do today. Pure, unit tested. */
     fun shouldNotify(slot: Int, doneCount: Int, total: Int): Boolean =
-        slot == 0 || doneCount < total
+        doneCount < total
 
     fun scheduleAll(ctx: Context) {
         REMINDER_TIMES.indices.forEach { schedule(ctx, it) }

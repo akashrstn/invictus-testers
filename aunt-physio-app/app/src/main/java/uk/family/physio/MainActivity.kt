@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
         // Straight to WhatsApp when it is installed; otherwise the normal share sheet.
         val wa = Intent(send).setPackage("com.whatsapp")
         try { startActivity(wa) } catch (_: ActivityNotFoundException) {
-            startActivity(Intent.createChooser(send, "കുടുംബത്തെ അറിയിക്കുക"))
+            startActivity(Intent.createChooser(send, "വീട്ടുകാരെ അറിയിക്കാം"))
         }
     }
 
@@ -115,8 +115,18 @@ fun App(
     val screen = decode(saved)
     fun go(s: Screen) { saved = if (s is Screen.Guided) "guided:${s.index}" else encode(s) }
 
-    val today = LocalDate.now()
-    var done by remember { mutableStateOf(store.doneOn(today)) }
+    // Re-read the date whenever the app comes back to the front, so an app left open
+    // overnight starts the new day with no ticks.
+    var today by remember { mutableStateOf(LocalDate.now()) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
+            if (ev == androidx.lifecycle.Lifecycle.Event.ON_RESUME) today = LocalDate.now()
+        }
+        lifecycle.lifecycle.addObserver(obs)
+        onDispose { lifecycle.lifecycle.removeObserver(obs) }
+    }
+    var done by remember(today) { mutableStateOf(store.doneOn(today)) }
     fun setDone(id: String, value: Boolean) { store.setDone(today, id, value); done = store.doneOn(today) }
     fun nextIndex(after: Int = -1): Int? =
         (exercises.indices.filter { it > after } + exercises.indices.filter { it <= after })

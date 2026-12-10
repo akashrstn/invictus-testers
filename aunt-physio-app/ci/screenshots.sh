@@ -8,7 +8,7 @@ adb install -r "$APK"
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
 shot() { # name screen done
   adb shell am force-stop $PKG
-  adb shell am start -W -n $PKG/.MainActivity --es demo_screen "$2" --ei demo_done "$3" >/dev/null
+  timeout 60 adb shell am start -W -n $PKG/.MainActivity --es demo_screen "$2" --ei demo_done "$3" >/dev/null
   sleep "${4:-4}"
   adb exec-out screencap -p > "$OUT/$1.png"
 }
@@ -28,16 +28,16 @@ run_set "-font130"
 adb shell settings put system font_scale 1.0
 # Reminder notification: fire the receiver directly.
 adb shell am force-stop $PKG
-adb shell am start -W -n $PKG/.MainActivity --es demo_screen home --ei demo_done 3 >/dev/null
+timeout 60 adb shell am start -W -n $PKG/.MainActivity --es demo_screen home --ei demo_done 3 >/dev/null
 sleep 2
 adb shell am broadcast -n $PKG/.Reminders\$ReminderReceiver --ei slot 1 || true
 sleep 2
-adb shell cmd statusbar expand-notifications
+timeout 20 adb shell cmd statusbar expand-notifications
 sleep 3
 adb exec-out screencap -p > "$OUT/5-reminder.png"
 adb shell cmd statusbar collapse
 # Did the reminder alarms get scheduled?
-adb shell dumpsys alarm | grep -A3 "$PKG" | head -40 > "$OUT/alarms.txt" || true
+timeout 30 adb shell dumpsys alarm | grep -A3 "$PKG" | head -40 > "$OUT/alarms.txt" || true
 # Is a Malayalam TTS voice available on this emulator image? (Logged only.)
-adb logcat -d | grep -iE "tts|physio|AndroidRuntime" | tail -80 > "$OUT/logcat.txt" || true
+timeout 30 adb logcat -d | grep -iE "tts|physio|AndroidRuntime" | tail -80 > "$OUT/logcat.txt" || true
 ls -la "$OUT"

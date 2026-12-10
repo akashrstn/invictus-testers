@@ -2,46 +2,88 @@
   "_note": "PLACEHOLDER SET. A gentle, standard hip starter set, not her prescribed exercises. Replace with the sheet from her physio or GP. Fields: id (letters only, also names the audio file), nameMl, nameEn, howMl (said aloud and shown), howEn, position (lying|sitting|standing), reps, holdSec (0 = no hold), sides (true = do left then right), repSec (seconds per rep when there is no hold).",
   "exercises": [
     {
-      "id": "ankle_pumps", "position": "lying", "reps": 10, "holdSec": 0, "sides": false, "repSec": 3,
-      "nameMl": "കണങ്കാൽ ചലിപ്പിക്കൽ", "nameEn": "Ankle pumps",
+      "id": "ankle_pumps",
+      "position": "lying",
+      "reps": 10,
+      "holdSec": 0,
+      "sides": false,
+      "repSec": 3,
+      "nameMl": "കണങ്കാൽ ചലിപ്പിക്കൽ",
+      "nameEn": "Ankle pumps",
       "howMl": "കിടന്നോ ഇരുന്നോ ചെയ്യാം. രണ്ടു കാൽപ്പാദവും പതുക്കെ മുകളിലേക്കും താഴേക്കും ചലിപ്പിക്കുക.",
       "howEn": "Lying or sitting. Slowly point both feet up towards you, then down."
     },
     {
-      "id": "buttock_squeeze", "position": "lying", "reps": 10, "holdSec": 5, "sides": false, "repSec": 0,
-      "nameMl": "പൃഷ്ഠം മുറുക്കുക", "nameEn": "Buttock squeeze",
-      "howMl": "മലർന്നു കിടക്കുക. പൃഷ്ഠത്തിലെ പേശികൾ മുറുക്കി അഞ്ചു സെക്കൻഡ് പിടിക്കുക. പിന്നെ അയയ്ക്കുക.",
-      "howEn": "Lie on your back. Squeeze your buttocks together, hold 5 seconds, relax."
+      "id": "buttock_squeeze",
+      "position": "lying",
+      "reps": 10,
+      "holdSec": 5,
+      "sides": false,
+      "repSec": 0,
+      "nameMl": "പിൻഭാഗം മുറുക്കൽ",
+      "nameEn": "Buttock squeeze",
+      "howMl": "കട്ടിലിൽ മലർന്നു കിടക്കുക. പിൻഭാഗത്തെ പേശികൾ മുറുക്കി അഞ്ചു സെക്കൻഡ് അങ്ങനെ തന്നെ വെക്കുക. പിന്നെ അയച്ചു വിടുക. ശ്വാസം പിടിക്കരുത്.",
+      "howEn": "Lie on your back on the bed. Squeeze your buttocks together, hold 5 seconds, relax. Keep breathing."
     },
     {
-      "id": "heel_slides", "position": "lying", "reps": 10, "holdSec": 0, "sides": true, "repSec": 5,
-      "nameMl": "ഉപ്പൂറ്റി നിരക്കൽ", "nameEn": "Heel slides",
-      "howMl": "മലർന്നു കിടക്കുക. ഉപ്പൂറ്റി കിടക്കയിലൂടെ പതുക്കെ പിന്നിലേക്ക് നിരക്കി കാൽമുട്ട് മടക്കുക. പിന്നെ കാൽ നിവർത്തുക.",
-      "howEn": "Lie on your back. Slide your heel towards your bottom, bending the knee, then straighten."
+      "id": "heel_slides",
+      "position": "lying",
+      "reps": 10,
+      "holdSec": 0,
+      "sides": true,
+      "repSec": 5,
+      "nameMl": "ഉപ്പൂറ്റി നിരക്കൽ",
+      "nameEn": "Heel slides",
+      "howMl": "കട്ടിലിൽ മലർന്നു കിടക്കുക. ഉപ്പൂറ്റി കിടക്കയിലൂടെ പതുക്കെ പിന്നിലേക്ക് നിരക്കി കാൽമുട്ട് മടക്കുക. പിന്നെ കാൽ നിവർത്തുക.",
+      "howEn": "Lie on your back on the bed. Slide your heel towards your bottom, bending the knee, then straighten."
     },
     {
-      "id": "leg_slide_out", "position": "lying", "reps": 10, "holdSec": 0, "sides": true, "repSec": 5,
-      "nameMl": "കാൽ വശത്തേക്ക് നീക്കൽ", "nameEn": "Leg slide out",
-      "howMl": "മലർന്നു കിടക്കുക. കാൽ നേരെ വെച്ച് പതുക്കെ വശത്തേക്ക് നീക്കുക. പിന്നെ തിരികെ കൊണ്ടുവരിക.",
-      "howEn": "Lie on your back. Keep the leg straight, slide it out to the side and back."
+      "id": "leg_slide_out",
+      "position": "lying",
+      "reps": 5,
+      "holdSec": 0,
+      "sides": true,
+      "repSec": 5,
+      "nameMl": "കാൽ വശത്തേക്ക് നീക്കൽ",
+      "nameEn": "Leg slide out",
+      "howMl": "കട്ടിലിൽ മലർന്നു കിടക്കുക. കാൽ നേരെ വെച്ച് പതുക്കെ വശത്തേക്ക് നീക്കുക. പിന്നെ തിരികെ കൊണ്ടുവരിക.",
+      "howEn": "Lie on your back on the bed. Keep the leg straight, slide it out to the side and back."
     },
     {
-      "id": "sit_to_stand", "position": "sitting", "reps": 5, "holdSec": 0, "sides": false, "repSec": 7,
-      "nameMl": "കസേരയിൽ നിന്ന് എഴുന്നേൽക്കൽ", "nameEn": "Sit to stand",
-      "howMl": "ഉറപ്പുള്ള കസേരയിൽ ഇരിക്കുക. കൈ കസേരയിൽ കുത്തി പതുക്കെ എഴുന്നേൽക്കുക. പിന്നെ പതുക്കെ ഇരിക്കുക.",
-      "howEn": "Sit on a firm chair. Push up with your hands to stand, then sit down slowly."
+      "id": "sit_to_stand",
+      "position": "sitting",
+      "reps": 5,
+      "holdSec": 0,
+      "sides": false,
+      "repSec": 7,
+      "nameMl": "കസേരയിൽ നിന്ന് എഴുന്നേൽക്കൽ",
+      "nameEn": "Sit to stand",
+      "howMl": "കിടന്നിടത്തു നിന്ന് പതുക്കെ എഴുന്നേറ്റ് ഒരു മിനിറ്റ് ഇരിക്കുക. തലകറക്കം തോന്നിയാൽ ഇരിക്കുക. ഉയരമുള്ള, ഉറപ്പുള്ള കസേരയിൽ ഇരിക്കുക. കൈ കസേരയിൽ കുത്തി പതുക്കെ എഴുന്നേൽക്കുക. പിന്നെ പതുക്കെ ഇരിക്കുക.",
+      "howEn": "First sit up slowly from lying and wait a minute (sit if dizzy). Use a tall, firm chair. Push up with your hands to stand, then sit down slowly."
     },
     {
-      "id": "standing_side_raise", "position": "standing", "reps": 10, "holdSec": 0, "sides": true, "repSec": 4,
-      "nameMl": "നിന്നുകൊണ്ട് കാൽ വശത്തേക്ക്", "nameEn": "Standing side leg raise",
-      "howMl": "കസേരയുടെ പിന്നിൽ പിടിച്ചു നിൽക്കുക. കാൽ പതുക്കെ വശത്തേക്ക് ഉയർത്തി തിരികെ കൊണ്ടുവരിക. ശരീരം നേരെ വെക്കുക.",
-      "howEn": "Hold the back of a chair. Lift the leg out to the side and back. Keep your body upright."
+      "id": "standing_side_raise",
+      "position": "standing",
+      "reps": 5,
+      "holdSec": 0,
+      "sides": true,
+      "repSec": 4,
+      "nameMl": "നിന്നുകൊണ്ട് കാൽ വശത്തേക്ക്",
+      "nameEn": "Standing side leg raise",
+      "howMl": "അടുക്കളയിലെ സ്ലാബിലോ ഉറപ്പുള്ള മേശയിലോ രണ്ടു കൈയും പിടിച്ചു നിൽക്കുക. ഫോൺ അടുത്ത് വെക്കുക. കാൽ പതുക്കെ വശത്തേക്ക് ഉയർത്തി തിരികെ കൊണ്ടുവരിക. ശരീരം നേരെ വെക്കുക.",
+      "howEn": "Hold a kitchen worktop or sturdy table with both hands, phone nearby. Lift the leg out to the side and back. Keep your body upright."
     },
     {
-      "id": "standing_march", "position": "standing", "reps": 10, "holdSec": 0, "sides": false, "repSec": 3,
-      "nameMl": "നിന്നുകൊണ്ട് കാൽമുട്ട് ഉയർത്തൽ", "nameEn": "Standing march",
-      "howMl": "കസേരയിൽ പിടിച്ചു നിൽക്കുക. ഓരോ കാൽമുട്ടും മാറി മാറി പതുക്കെ ഉയർത്തുക.",
-      "howEn": "Hold a chair. Lift one knee, then the other, like marching slowly."
+      "id": "standing_march",
+      "position": "standing",
+      "reps": 5,
+      "holdSec": 0,
+      "sides": false,
+      "repSec": 4,
+      "nameMl": "നിന്നുകൊണ്ട് കാൽമുട്ട് ഉയർത്തൽ",
+      "nameEn": "Standing march",
+      "howMl": "അടുക്കളയിലെ സ്ലാബിലോ ഉറപ്പുള്ള മേശയിലോ രണ്ടു കൈയും പിടിച്ചു നിൽക്കുക. ഫോൺ അടുത്ത് വെക്കുക. ഓരോ കാൽമുട്ടും മാറി മാറി പതുക്കെ ഉയർത്തുക. കാൽമുട്ട് അരക്കെട്ടിനു മുകളിൽ ഉയർത്തരുത്.",
+      "howEn": "Hold a kitchen worktop or sturdy table with both hands, phone nearby. Lift one knee, then the other, slowly. Never lift the knee above hip height."
     }
   ]
 }
