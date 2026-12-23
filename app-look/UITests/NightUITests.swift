@@ -49,11 +49,31 @@ final class NightUITests: XCTestCase {
         waitForExpectations(timeout: timeout)
     }
 
+    /// The boards' chunks sit in a row along the foot of the screen: slides it until this one shows.
+    /// Anything else is in the page.
+    private func bring(_ row: XCUIElement, in app: XCUIApplication) {
+        guard row.identifier.hasPrefix("night.chunk.") else { return TodayUITests.scrollTo(row, in: app) }
+        let edge = app.windows.firstMatch.frame.maxX
+        var tries = 0
+        while !(row.isHittable && row.frame.maxX < edge) && tries < 6 {
+            app.scrollViews["night.tray"].swipeLeft(velocity: .slow)
+            tries += 1
+        }
+        Thread.sleep(forTimeInterval: 0.5)
+    }
+
+    /// Slides the knob at the foot across.
+    static func slideDone(in app: XCUIApplication) {
+        let slide = app.buttons["night.done"]
+        slide.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 30, dy: 0))
+            .press(forDuration: 0.1, thenDragTo: slide.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)))
+    }
+
     /// Taps what is waiting and checks the time it got.
     private func place(_ id: String, says line: String, in app: XCUIApplication) {
         let row = app.buttons[id]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
-        TodayUITests.scrollTo(row, in: app)
+        bring(row, in: app)
         row.tap()
         let toast = app.staticTexts["night.toast"]
         expectation(for: NSPredicate(format: "label == %@", line), evaluatedWith: toast)
@@ -79,7 +99,7 @@ final class NightUITests: XCTestCase {
         place("night.chunk.guitar-02", says: "Guitar: second chord shape at 08:45", in: app)
         place("night.task.planner-book", says: "Return the library book at 09:30", in: app)
 
-        app.buttons["night.done"].tap()
+        NightUITests.slideDone(in: app)
         XCTAssertTrue(app.staticTexts["screen.today"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["screen.night"].exists)
     }
@@ -140,7 +160,7 @@ final class NightUITests: XCTestCase {
         waitGone(app.buttons["night.chunk.cmoda-03"])
         let clock = app.buttons["night.chunk.cmodb-01.time"]
         XCTAssertTrue(clock.waitForExistence(timeout: 10))
-        TodayUITests.scrollTo(clock, in: app)
+        bring(clock, in: app)
         clock.tap()
         XCTAssertTrue(app.staticTexts["screen.place"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["place.at.08:15"].waitForExistence(timeout: 5))

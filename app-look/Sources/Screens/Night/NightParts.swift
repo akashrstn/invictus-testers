@@ -67,8 +67,8 @@ struct NightHeading: View {
 
     var body: some View {
         Text(text)
-            .scaledDisplay(Tokens.Text.lg, relativeTo: .title3, digits: false)
-            .foregroundStyle(Tokens.Palette.for(scheme).ink)
+            .scaledFont(Tokens.Text.md, weight: .medium)
+            .foregroundStyle(Tokens.Palette.for(scheme).muted)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier(id)
@@ -165,7 +165,7 @@ struct NightWaitingRow: View {
             .accessibilityLabel("Pick a time for \(row.title)")
             .accessibilityIdentifier("night.\(row.id).time")
         }
-        .background(RoundedRectangle(cornerRadius: Tokens.Radius.card, style: .continuous).fill(palette.paper3))
+        .card(fill: palette.paper3)
     }
 }
 
@@ -311,9 +311,7 @@ struct NightFoldCard<Content: View>: View {
             if isOpen { content }
         }
         .padding(Tokens.Space.s4)
-        .background(RoundedRectangle(cornerRadius: Tokens.Radius.card, style: .continuous).fill(palette.paper2))
-        .overlay(RoundedRectangle(cornerRadius: Tokens.Radius.card, style: .continuous)
-            .stroke(palette.ink.opacity(Tokens.Alpha.rule), lineWidth: 1))
+        .card(RowCorners.outer, fill: palette.paper3)
     }
 }
 

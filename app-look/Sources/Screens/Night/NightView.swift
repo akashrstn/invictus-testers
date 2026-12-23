@@ -12,6 +12,7 @@ struct NightView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Query private var blocks: [Block]
     @Query private var tasks: [PlannerTask]
     @Query private var picks: [Pick]
@@ -61,7 +62,9 @@ struct NightView: View {
         ScreenScroll {
             VStack(alignment: .leading, spacing: Tokens.Space.s5) {
                 header
-                DayTimesCard(day: target)
+                LeftOverDeck(items: leftOver, nextDay: TodayView.weekday(dayKey: target), onCarry: carry, onDrop: drop)
+                    .animation(Motion.settle(reduceMotion), value: leftOver)
+                NightTimes(day: target)
                 OverflowRow(day: target, now: AppClock.now(), nextDay: dayAfter)
                 NightStatus()
                 if let special = night.specialDate(on: target)?.title, !special.isEmpty {
@@ -113,30 +116,32 @@ struct NightView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Tokens.Space.s3) {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(alignment: .center, spacing: Tokens.Space.s3) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(TodayView.title(dayKey: target))
+                    .scaledFont(15, weight: .medium, relativeTo: .subheadline)
+                    .foregroundStyle(palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("night.day")
                 Text("Plan tomorrow")
                     .scaledDisplay(Tokens.Text.xxxl, digits: false)
                     .foregroundStyle(palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("screen.night")
-                Text(TodayView.title(dayKey: target))
-                    .scaledFont(Tokens.Text.md, weight: .semibold)
-                    .foregroundStyle(palette.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("night.day")
             }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             Spacer(minLength: 0)
             if let onClose {
                 Button(action: onClose) {
-                    Image(systemName: "xmark")
-                        .scaledFont(18, weight: .bold)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 17, weight: .medium))
                         .foregroundStyle(palette.ink)
                         .frame(width: Tokens.Size.target, height: Tokens.Size.target)
-                        .contentShape(Rectangle())
+                        .card(Tokens.Radius.pill, fill: palette.paper3)
+                        .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableStyle())
                 .accessibilityLabel("Close")
                 .accessibilityIdentifier("night.close")
             }
@@ -153,20 +158,31 @@ struct NightView: View {
                     model.undo.undo()
                 }
                 .id(toast.id)
-                .transition(.opacity)
+                .padding(.horizontal, Tokens.Space.s4)
+                .transition(reduceMotion ? .opacity : .offset(y: 12).combined(with: .opacity))
+            }
+            if showsTray {
+                NightTray(rows: chunkRows, onPlace: { place($0) }, onTime: { timing = $0 })
             }
             doneButton
+                .padding(.horizontal, Tokens.Space.s4)
         }
-        .padding(.horizontal, Tokens.Space.s4)
-        .padding(.vertical, Tokens.Space.s2)
-        .background(palette.paper.ignoresSafeArea(edges: .bottom))
+        .padding(.top, Tokens.Space.s3)
+        .padding(.bottom, Tokens.Space.s2)
+        .background {
+            palette.paper.ignoresSafeArea(edges: .bottom)
+                .overlay(alignment: .top) { palette.ink.opacity(Tokens.Alpha.rule).frame(height: 1) }
+        }
+        .animation(Motion.settle(reduceMotion), value: chunkRows.map(\.id))
     }
 
     private var doneButton: some View {
-        Button("Done planning", action: finish)
-            .buttonStyle(PillButtonStyle())
-            .accessibilityIdentifier("night.done")
+        SlideToConfirm(title: "Slide to set tomorrow", id: "night.done", action: finish)
     }
+
+    /// The boards' next chunks stay at the foot, in reach while he looks at the day. In the page itself
+    /// at the largest text sizes and under the evening lock, where the + is at the foot.
+    private var showsTray: Bool { onClose != nil && !typeSize.isAccessibilitySize && !chunkRows.isEmpty }
 
     // MARK: - The day
 
@@ -178,7 +194,7 @@ struct NightView: View {
         let hours = window
         let day = dayBlocks()
         return VStack(alignment: .leading, spacing: Tokens.Space.s2) {
-            NightHeading(text: "The day so far", id: "night.day.heading")
+            NightHeading(text: "The day", id: "night.day.heading")
             AgendaList(blocks: day, now: AppClock.now(), freeFrom: hours.start, freeUntil: hours.end, moves: moves) { block in
                 // Tapping a block offers another time: nothing on it can be started or ticked yet.
                 BlockCard(block: block, height: 0, role: .plain, expanded: false, now: AppClock.now(),
@@ -320,14 +336,16 @@ struct NightView: View {
         let chunks = chunkRows, todos = taskRows
         let shown = showingAllTasks ? todos : Array(todos.prefix(NightView.tasksShown))
         return VStack(alignment: .leading, spacing: Tokens.Space.s5) {
-            VStack(alignment: .leading, spacing: Tokens.Space.s2) {
-                NightHeading(text: "Next on your boards", id: "night.chunks")
-                if chunks.isEmpty {
-                    NightNote(text: "Nothing waiting on your boards.")
-                } else {
-                    NightNote(text: "Tap to put it in the first free time. The clock picks another time.")
+            if !showsTray {
+                VStack(alignment: .leading, spacing: Tokens.Space.s2) {
+                    NightHeading(text: "From your boards", id: "night.chunks")
+                    if chunks.isEmpty {
+                        NightNote(text: "Nothing waiting on your boards.")
+                    } else {
+                        NightNote(text: "Tap to put it in the first free time. The clock picks another time.")
+                    }
+                    ForEach(chunks) { rowView($0) }
                 }
-                ForEach(chunks) { rowView($0) }
             }
             if !todos.isEmpty {
                 VStack(alignment: .leading, spacing: Tokens.Space.s2) {
@@ -451,6 +469,21 @@ struct NightView: View {
         }
         Haptics.play(.drop)
         model.undo.show("\(item.title) carried over to \(TodayView.weekday(dayKey: target))")
+    }
+
+    /// Today's planned blocks whose time has gone: what the pile at the top goes through. A block still
+    /// ahead is not left over yet.
+    private var leftOver: [NightPlan.Past] {
+        let now = AppClock.now()
+        let gone = Set(blocks.filter { $0.day == today && ($0.end.map { $0 <= now } ?? false) }.map(\.id))
+        return NightPlan.review(past).left.filter { $0.canCarry && gone.contains($0.id) }
+    }
+
+    private func drop(_ item: NightPlan.Past) {
+        guard let engine = model.engine else { return }
+        withAnimation(Motion.state(reduceMotion)) { BlockActions(engine: engine).notNeeded(item.id) }
+        Haptics.play(.drop)
+        model.undo.show("\(item.title) not needed") { BlockActions(engine: engine).notDone(item.id) }
     }
 
     private func hasExtras(_ night: NightPayload) -> Bool {
