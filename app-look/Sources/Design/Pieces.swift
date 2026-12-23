@@ -45,6 +45,8 @@ struct AreaTile: View {
     let symbol: String
     let area: BlockArea
     var quiet = false
+    /// On a card that is itself the area's colour.
+    var onFill = false
     var size: CGFloat = 38
     @Environment(\.colorScheme) private var scheme
 
@@ -54,10 +56,10 @@ struct AreaTile: View {
         let colour = area.fill(palette)
         Image(systemName: symbol)
             .font(.system(size: size * 0.44, weight: .medium))
-            .foregroundStyle(plain ? palette.muted : (scheme == .dark ? colour : colour.mix(with: .black, by: 0.38)))
+            .foregroundStyle(onFill ? area.ink(palette) : plain ? palette.muted : (scheme == .dark ? colour : colour.mix(with: .black, by: 0.38)))
             .frame(width: size, height: size)
             .background(RoundedRectangle(cornerRadius: size * 0.31, style: .continuous)
-                .fill(plain ? palette.neutral : colour.opacity(scheme == .dark ? 0.2 : 0.16)))
+                .fill(onFill ? Color.white.opacity(0.26) : plain ? palette.neutral : colour.opacity(scheme == .dark ? 0.2 : 0.16)))
             .accessibilityHidden(true)
     }
 }

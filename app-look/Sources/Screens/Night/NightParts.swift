@@ -53,6 +53,12 @@ struct NightRow: Identifiable {
         minutes = NightPlan.defaultMinutes
     }
 
+    /// A board's piece has its area's colour; a to-do has none.
+    var area: BlockArea {
+        if case .chunk(let chunk) = source { return Block.areaFor(kind: chunk.kind, linkType: nil) }
+        return .neutral
+    }
+
     /// "Module B, 30 min".
     var line: String {
         let length = TimelineLayout.durationText(minutes: minutes)
@@ -124,6 +130,7 @@ struct NightWaitingRow: View {
 
     var body: some View {
         let palette = Tokens.Palette.for(scheme)
+        let area = row.area
         HStack(spacing: 0) {
             Button(action: onPlace) {
                 HStack(spacing: Tokens.Space.s3) {
@@ -133,16 +140,16 @@ struct NightWaitingRow: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(row.title)
                             .scaledFont(Tokens.Text.md, weight: .semibold)
-                            .foregroundStyle(palette.ink)
+                            .foregroundStyle(area.ink(palette))
                         Text(row.line)
                             .scaledFont(Tokens.Text.sm, relativeTo: .subheadline, digits: true)
-                            .foregroundStyle(palette.muted)
+                            .foregroundStyle(area == .neutral ? palette.muted : area.ink(palette))
                     }
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                 }
-                .foregroundStyle(palette.ink)
+                .foregroundStyle(area.ink(palette))
                 .padding(.leading, Tokens.Space.s4)
                 .padding(.vertical, Tokens.Space.s3)
                 .frame(maxWidth: .infinity, minHeight: Tokens.Size.tabbar, alignment: .leading)
@@ -156,7 +163,7 @@ struct NightWaitingRow: View {
             Button(action: onTime) {
                 Image(systemName: "clock")
                     .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(palette.muted)
+                    .foregroundStyle(area == .neutral ? palette.muted : area.ink(palette))
                     .frame(width: Tokens.Size.control, height: Tokens.Size.control)
                     .contentShape(Rectangle())
             }
@@ -165,7 +172,7 @@ struct NightWaitingRow: View {
             .accessibilityLabel("Pick a time for \(row.title)")
             .accessibilityIdentifier("night.\(row.id).time")
         }
-        .card(fill: palette.paper3)
+        .card(fill: area.fill(palette))
     }
 }
 

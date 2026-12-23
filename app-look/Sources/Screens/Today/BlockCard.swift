@@ -36,7 +36,9 @@ struct BlockCardActions {
 
 /// One block in the agenda: a row with its icon on a tile in the area colour, the whole title (it
 /// wraps, never cut), what it is and how long, and its start and end on the right. Tapping opens it
-/// in place, with its first step, Steps, Start and Done. A missed block has a red outline, never a fill.
+/// in place, with its first step, Steps, Start and Done. What is still to come is one solid area
+/// colour, edge to edge, with near-black words (Akash, 23 Dec: like the planner's boards). A done
+/// block goes quiet, and a missed one is plain paper with a red outline, never a red fill.
 struct BlockCard: View {
     enum Role {
         case plain, firstOpen, current
@@ -90,6 +92,12 @@ struct BlockCard: View {
         return end <= now
     }
 
+    /// One solid colour; a fixed block has no area, so it stays paper.
+    private var isSolid: Bool { !block.isFinished && !isMissed && block.area != .neutral }
+    private var ink: Color { isSolid ? block.area.ink(palette) : palette.ink }
+    /// The smaller words. On a colour they are as dark as the rest: grey would not read.
+    private var softInk: Color { isSolid ? block.area.ink(palette) : palette.muted }
+
     var body: some View {
         let shape = expanded ? RowCorners().shape : corners.shape
         VStack(alignment: .leading, spacing: 0) {
@@ -111,15 +119,17 @@ struct BlockCard: View {
 
             if expanded {
                 details
+                    // Dark buttons on the colour, in both themes.
+                    .environment(\.colorScheme, isSolid ? .light : scheme)
                     .padding(.horizontal, 14)
                     .padding(.bottom, 14)
                     .transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity, minHeight: height, alignment: .topLeading)
-        .background(shape.fill(palette.paper3))
+        .background(shape.fill(isSolid ? block.area.fill(palette) : palette.paper3))
         .overlay {
-            shape.strokeBorder(isMissed ? Tokens.missedLine(scheme) : palette.ink.opacity(scheme == .dark ? 0.055 : 0.035),
+            shape.strokeBorder(isMissed ? Tokens.missedLine(scheme) : palette.ink.opacity(isSolid ? 0 : scheme == .dark ? 0.055 : 0.035),
                                lineWidth: isMissed ? 1.5 : 1)
                 .allowsHitTesting(false)
         }
@@ -147,15 +157,15 @@ struct BlockCard: View {
         let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: Tokens.Space.s2))
             : AnyLayout(HStackLayout(alignment: .center, spacing: Tokens.Space.s3))
         return layout {
-            AreaTile(symbol: isDone ? "checkmark" : block.symbol, area: block.area, quiet: block.isFinished, size: min(tile, 60))
+            AreaTile(symbol: isDone ? "checkmark" : block.symbol, area: block.area, quiet: block.isFinished, onFill: isSolid, size: min(tile, 60))
             VStack(alignment: .leading, spacing: 2) {
                 Text(titleWords)
                     .strikethrough(isDone, color: palette.muted)
                     .scaledFont(Tokens.Text.md, weight: .medium)
-                    .foregroundStyle(block.isFinished ? palette.muted : palette.ink)
+                    .foregroundStyle(block.isFinished ? palette.muted : ink)
                 Text(underTitle)
                     .scaledFont(Tokens.Text.sm, relativeTo: .subheadline, digits: true)
-                    .foregroundStyle(palette.muted)
+                    .foregroundStyle(softInk)
             }
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -177,13 +187,13 @@ struct BlockCard: View {
             let stop = start.addingTimeInterval(end.timeIntervalSince(planned))
             let first = Text(TimelineLayout.clock(start))
                 .scaledFont(16, weight: .semibold, relativeTo: .callout, digits: true)
-                .foregroundStyle(landing != nil ? palette.buttonInk : (block.isFinished ? palette.muted : palette.ink))
+                .foregroundStyle(landing != nil ? palette.buttonInk : (block.isFinished ? palette.muted : ink))
                 .contentTransition(reduceMotion ? .opacity : .numericText())
                 .padding(.horizontal, landing != nil ? Tokens.Space.s2 : 0)
                 .background { if landing != nil { Capsule().fill(palette.button).padding(.vertical, -3) } }
             let second = Text(isMissed && landing == nil ? "Missed" : TimelineLayout.clock(stop))
                 .scaledFont(Tokens.Text.sm, relativeTo: .subheadline, digits: true)
-                .foregroundStyle(isMissed && landing == nil ? Tokens.warningText(scheme) : palette.muted)
+                .foregroundStyle(isMissed && landing == nil ? Tokens.warningText(scheme) : softInk)
             let layout = stacked ? AnyLayout(HStackLayout(spacing: Tokens.Space.s2)) : AnyLayout(VStackLayout(alignment: .trailing, spacing: 2))
             layout {
                 first
@@ -206,13 +216,13 @@ struct BlockCard: View {
                 Text("\(TimelineLayout.minutesLeft(item, now: now)) min left, until \(TimelineLayout.clock(item.end))")
                     .scaledFont(Tokens.Text.sm, weight: .semibold)
                     .monospacedDigit()
-                    .foregroundStyle(palette.ink)
+                    .foregroundStyle(ink)
                     .accessibilityIdentifier("block.\(block.id).left")
             }
             if let step = block.firstStep, !step.isEmpty {
                 Text(step)
                     .scaledFont(16, relativeTo: .callout)
-                    .foregroundStyle(palette.muted)
+                    .foregroundStyle(softInk)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if hasSteps || block.linkType == "routine" {

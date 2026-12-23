@@ -175,19 +175,20 @@ struct LeftOverDeck: View {
     }
 
     private func face(_ item: NightPlan.Past, palette: Tokens.Palette) -> some View {
-        HStack(spacing: Tokens.Space.s3) {
-            AreaTile(symbol: Block.symbol(title: item.title, kind: item.kind, linkType: nil),
-                     area: Block.areaFor(kind: item.kind, linkType: nil))
+        let area = Block.areaFor(kind: item.kind, linkType: nil)
+        return HStack(spacing: Tokens.Space.s3) {
+            AreaTile(symbol: Block.symbol(title: item.title, kind: item.kind, linkType: nil), area: area,
+                     onFill: area != .neutral)
             Text(item.title)
                 .scaledFont(Tokens.Text.md, weight: .medium)
-                .foregroundStyle(palette.ink)
+                .foregroundStyle(area.ink(palette))
                 .lineLimit(3)
                 .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
         }
         .padding(14)
         .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
-        .card(RowCorners.outer, fill: scheme == .dark ? palette.neutral : palette.paper3)
+        .background(RoundedRectangle(cornerRadius: RowCorners.outer, style: .continuous).fill(area.fill(palette)))
     }
 
     private func ended(_ item: NightPlan.Past, _ distance: CGFloat, _ speed: CGFloat) {
@@ -241,16 +242,17 @@ struct NightTray: View {
     }
 
     private func card(_ row: NightRow, palette: Tokens.Palette) -> some View {
-        HStack(alignment: .top, spacing: 0) {
+        let area = row.area
+        return HStack(alignment: .top, spacing: 0) {
             Button { onPlace(row) } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.title)
                         .scaledFont(16, weight: .medium, relativeTo: .callout)
-                        .foregroundStyle(palette.ink)
+                        .foregroundStyle(area.ink(palette))
                         .lineLimit(2, reservesSpace: true)
                     Text(row.line)
                         .scaledFont(Tokens.Text.sm, relativeTo: .subheadline, digits: true)
-                        .foregroundStyle(palette.muted)
+                        .foregroundStyle(area == .neutral ? palette.muted : area.ink(palette))
                         .lineLimit(1)
                 }
                 .multilineTextAlignment(.leading)
@@ -267,7 +269,7 @@ struct NightTray: View {
             Button { onTime(row) } label: {
                 Image(systemName: "clock")
                     .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(palette.muted)
+                    .foregroundStyle(area.ink(palette))
                     .frame(width: Tokens.Size.target, height: Tokens.Size.target)
                     .contentShape(Rectangle())
             }
@@ -276,6 +278,6 @@ struct NightTray: View {
             .accessibilityIdentifier("night.\(row.id).time")
         }
         .frame(width: 236)
-        .card(20, fill: palette.paper3)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(area.fill(palette)))
     }
 }
