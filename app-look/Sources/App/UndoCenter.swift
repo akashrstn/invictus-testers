@@ -4,8 +4,9 @@ import SwiftUI
 import UIKit
 
 /// The lines at the foot of the screen after a block moved or went, each with Undo while it can be
-/// undone. The newest leads; up to two older ones wait behind it, so a quick second change does not
-/// take the first one's Undo away. Each goes by itself after a few seconds.
+/// undone. The newest leads; up to two older ones wait behind it, so a change to one thing does not
+/// take away the Undo of another. A second change to the same thing replaces the first: undoing them
+/// out of order would put it somewhere it never was. Each goes by itself after a few seconds.
 @MainActor
 @Observable
 final class UndoCenter {
@@ -24,6 +25,8 @@ final class UndoCenter {
     /// Fanned out: they stay while he reads them.
     private(set) var isOpen = false
     @ObservationIgnored private var undoActions: [Int: () -> Void] = [:]
+    @ObservationIgnored private var subjects: [Int: String] = [:]
+    @ObservationIgnored private var timers: [Int: Task<Void, Never>] = [:]
     @ObservationIgnored private var count = 0
 
     /// The newest.
@@ -33,13 +36,16 @@ final class UndoCenter {
         self.lasts = lasts
     }
 
-    func show(_ line: String, undo: (() -> Void)? = nil) {
+    /// `about` is the one thing that changed (its title). Without it the change reached further, such
+    /// as the whole day, and every older message goes.
+    func show(_ line: String, about: String? = nil, undo: (() -> Void)? = nil) {
         count += 1
         let id = count
+        for old in toasts where about == nil || subjects[old.id] == nil || subjects[old.id] == about { forget(old.id) }
         undoActions[id] = undo
+        subjects[id] = about
         toasts.insert(Toast(id: id, line: line, canUndo: undo != nil), at: 0)
-        for old in toasts.dropFirst(UndoCenter.most) { undoActions[old.id] = nil }
-        toasts = Array(toasts.prefix(UndoCenter.most))
+        for old in toasts.dropFirst(UndoCenter.most) { forget(old.id) }
         AccessibilityNotification.Announcement(line).post()
         expire(id)
     }
@@ -56,7 +62,10 @@ final class UndoCenter {
     }
 
     func open() {
-        if toasts.count > 1 { isOpen = true }
+        guard toasts.count > 1 else { return }
+        isOpen = true
+        for timer in timers.values { timer.cancel() }
+        timers = [:]
     }
 
     /// Back to a pile, and each gets its few seconds again.
@@ -67,24 +76,30 @@ final class UndoCenter {
     }
 
     func clear() {
-        toasts = []
-        undoActions = [:]
+        for toast in toasts { forget(toast.id) }
         isOpen = false
     }
 
     private func remove(_ id: Int) {
+        forget(id)
+        if toasts.count < 2 { close() }
+    }
+
+    private func forget(_ id: Int) {
         toasts.removeAll { $0.id == id }
         undoActions[id] = nil
-        if toasts.count < 2 { close() }
+        subjects[id] = nil
+        timers.removeValue(forKey: id)?.cancel()
     }
 
     private func expire(_ id: Int) {
         // Long enough to find the button by ear.
         let lasts = UIAccessibility.isVoiceOverRunning ? max(lasts, .seconds(20)) : lasts
-        Task { @MainActor [weak self] in
+        timers[id]?.cancel()
+        guard !isOpen else { return }
+        timers[id] = Task { @MainActor [weak self] in
             try? await Task.sleep(for: lasts)
-            guard let self, !self.isOpen else { return }
-            self.remove(id)
+            if !Task.isCancelled { self?.remove(id) }
         }
     }
 }
@@ -101,10 +116,12 @@ struct UndoStack: View {
             ForEach(Array(center.toasts.enumerated().reversed()), id: \.element.id) { item in
                 let depth = CGFloat(item.offset)
                 ToastLine(text: item.element.line, id: item.offset == 0 ? "undo.toast" : "undo.toast.\(item.offset)",
-                          actionTitle: item.element.canUndo ? "Undo" : nil) {
-                    Haptics.play(.undo)
-                    center.undo(item.element.id)
-                }
+                          actionTitle: item.element.canUndo ? "Undo" : nil,
+                          action: {
+                              Haptics.play(.undo)
+                              center.undo(item.element.id)
+                          },
+                          onShowAll: item.offset == 0 && !open && center.toasts.count > 1 ? { center.open() } : nil)
                 .scaleEffect(open ? 1 : 1 - 0.05 * depth, anchor: .top)
                 .opacity(open ? 1 : 1 - 0.3 * Double(depth))
                 .allowsHitTesting(open || item.offset == 0)
@@ -119,6 +136,5 @@ struct UndoStack: View {
         .contentShape(Rectangle())
         .onTapGesture { open ? center.close() : center.open() }
         .accessibilityElement(children: .contain)
-        .accessibilityAction(named: open ? "Close messages" : "Show all messages") { open ? center.close() : center.open() }
     }
 }

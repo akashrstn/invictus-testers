@@ -21,16 +21,17 @@ struct StepWheel: View {
     let values: [String]
     let index: Int
     let id: String
-    /// Where it came to rest, once, and only when that is somewhere new.
-    let onSettle: (Int) -> Void
+    /// Where it came to rest after a spin. False: that cannot be, and the wheel goes back.
+    let onSettle: (Int) -> Bool
 
     @State private var position: Double
     @State private var from: Double?
+    @GestureState private var isHeld = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static let row: CGFloat = 36
 
-    init(title: String, values: [String], index: Int, id: String, onSettle: @escaping (Int) -> Void) {
+    init(title: String, values: [String], index: Int, id: String, onSettle: @escaping (Int) -> Bool) {
         self.title = title
         self.values = values
         self.index = index
@@ -50,18 +51,28 @@ struct StepWheel: View {
                 guard from == nil, Int(position.rounded()) != new else { return }
                 withAnimation(Motion.settle(reduceMotion)) { position = Double(new) }
             }
+            // A row came or went (a time between two quarters): the same time has another place.
+            .onChange(of: values) { if from == nil { position = Double(index) } }
+            .onChange(of: isHeld) { _, held in
+                // The drag was taken away (a scroll, a call): no end was reported, so nothing is set.
+                if !held, from != nil {
+                    from = nil
+                    withAnimation(Motion.settle(reduceMotion)) { position = Double(index) }
+                }
+            }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(title)
             .accessibilityValue(values.indices.contains(index) ? values[index] : "")
             .accessibilityIdentifier(id)
             .accessibilityAdjustableAction { direction in
                 let next = StepDrag.landing(Double(index) + (direction == .increment ? 1 : -1), last: values.count - 1)
-                if next != index { onSettle(next) }
+                if next != index { _ = onSettle(next) }
             }
     }
 
     private var drag: some Gesture {
         DragGesture(minimumDistance: 4)
+            .updating($isHeld) { _, held, _ in held = true }
             .onChanged { touch in
                 let start = from ?? position
                 from = start
@@ -71,11 +82,10 @@ struct StepWheel: View {
                 let start = from ?? position
                 from = nil
                 let target = StepDrag.landing(start - Double(touch.predictedEndTranslation.height / StepWheel.row), last: values.count - 1)
-                withAnimation(reduceMotion ? Motion.fade : .spring(duration: 0.5, bounce: 0.1)) { position = Double(target) }
-                if target != index {
-                    Haptics.play(.drop)
-                    onSettle(target)
-                }
+                let spin: Animation = reduceMotion ? Motion.fade : .spring(duration: 0.5, bounce: 0.1)
+                withAnimation(spin) { position = Double(target) }
+                if target != index { Haptics.play(.drop) }
+                if !onSettle(target) { withAnimation(spin) { position = Double(index) } }
             }
     }
 
@@ -127,6 +137,7 @@ struct TimeRuler: View {
 
     @State private var position: Double
     @State private var from: Double?
+    @GestureState private var isHeld = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let gap: CGFloat = 11
@@ -149,6 +160,14 @@ struct TimeRuler: View {
                 guard from == nil, at.rounded() != position.rounded() else { return }
                 withAnimation(Motion.settle(reduceMotion)) { position = at }
             }
+            // Its first mark moves on with the clock; the needle stays on his time.
+            .onChange(of: start) { if from == nil { position = picked.timeIntervalSince(start) / TimeRuler.step } }
+            .onChange(of: isHeld) { _, held in
+                if !held, from != nil {
+                    from = nil
+                    withAnimation(Motion.settle(reduceMotion)) { position = picked.timeIntervalSince(start) / TimeRuler.step }
+                }
+            }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Time")
             .accessibilityValue(TimelineLayout.clock(picked))
@@ -159,6 +178,7 @@ struct TimeRuler: View {
 
     private var drag: some Gesture {
         DragGesture(minimumDistance: 3)
+            .updating($isHeld) { _, held, _ in held = true }
             .onChanged { touch in
                 let begun = from ?? position
                 from = begun
@@ -234,6 +254,7 @@ struct SlideToConfirm: View {
     @State private var moved: CGFloat = 0
     @State private var isDone = false
     @State private var tick: CGFloat = 0
+    @GestureState private var isHeld = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -280,6 +301,9 @@ struct SlideToConfirm: View {
             .padding(SlideToConfirm.inset)
         }
         .frame(height: SlideToConfirm.height)
+        .onChange(of: isHeld) { _, held in
+            if !held, !isDone, moved > 0 { withAnimation(Motion.settle(reduceMotion)) { moved = 0 } }
+        }
         .card(Tokens.Radius.pill, fill: palette.paper3)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
@@ -290,6 +314,7 @@ struct SlideToConfirm: View {
 
     private func slide(most: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 2)
+            .updating($isHeld) { _, held, _ in held = true }
             .onChanged { touch in
                 if !isDone { moved = min(max(touch.translation.width, 0), most) }
             }

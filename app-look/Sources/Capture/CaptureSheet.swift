@@ -299,7 +299,7 @@ struct CaptureSheet: View {
         }
         Haptics.play(.drop)
         let app = model
-        app.undo.show(QuickWhen.added(title, start: start, today: openDay)) { app.engine?.takeBack(added) }
+        app.undo.show(QuickWhen.added(title, start: start, today: openDay), about: title) { app.engine?.takeBack(added) }
         hasAdded = true
         draft.added()
         text = ""

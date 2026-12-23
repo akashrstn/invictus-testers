@@ -466,7 +466,7 @@ struct TodayView: View {
                 if block.linkType == "recipe" {
                     model.meals.ateFromBlock(day: block.day, recipe: block.link, title: block.title)
                 }
-                model.undo.show("\(block.title) done") { notDone(id, actions) }
+                model.undo.show("\(block.title) done", about: block.title) { notDone(id, actions) }
             },
             undo: { id in
                 Haptics.play(.undo)
@@ -613,7 +613,7 @@ struct TodayView: View {
             fill: { slot = Slot(start: $0, end: $1) },
             noRoom: { block in
                 Haptics.play(.error)
-                model.undo.show("There's no free time for \(block.title) that day")
+                model.undo.show("There's no free time for \(block.title) that day", about: block.title)
             }
         )
     }
@@ -641,7 +641,7 @@ struct TodayView: View {
             guard AppClock.now() < from else { return }
             engine.perform(.moveBlock(id, start: from, end: end))
         } : nil
-        model.undo.show("\(title) moved to \(TimelineLayout.clock(start))", undo: undo)
+        model.undo.show("\(title) moved to \(TimelineLayout.clock(start))", about: title, undo: undo)
     }
 
     private func moveToTomorrow(_ block: Block) {
@@ -651,7 +651,7 @@ struct TodayView: View {
         withAnimation(Motion.state(reduceMotion)) {
             engine.perform(.missedTomorrow(block.id, newBlockId: UUID().uuidString.lowercased()))
         }
-        model.undo.show("\(title) moved to tomorrow")
+        model.undo.show("\(title) moved to tomorrow", about: title)
     }
 
     /// By id, looked up fresh: it runs after the card has slid away, and a sync may have dropped the
@@ -671,7 +671,7 @@ struct TodayView: View {
                 actions.notNeeded(id)
             }
         }
-        model.undo.show("\(title) taken off the day") {
+        model.undo.show("\(title) taken off the day", about: title) {
             if wasStarted {
                 actions.start(id)
             } else {

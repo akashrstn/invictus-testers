@@ -25,9 +25,9 @@ final class TodayUITests: XCTestCase {
 
     /// Swipes up until the element can be tapped and sits clear of the floating tab bar and +,
     /// a few times at most, then lets the scroll settle (a tap during a fling only stops it).
-    static func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {
+    static func scrollTo(_ element: XCUIElement, in app: XCUIApplication, above foot: CGFloat = 150) {
         let bottom = app.windows.firstMatch.frame.maxY
-        func clear() -> Bool { element.isHittable && element.frame.maxY < bottom - 150 }
+        func clear() -> Bool { element.isHittable && element.frame.maxY < bottom - foot }
         var tries = 0
         while !clear() && tries < 8 {
             app.swipeUp(velocity: .slow)

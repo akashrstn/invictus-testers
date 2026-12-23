@@ -275,7 +275,6 @@ struct GymNextCard: View {
             if let warmup = GymFormat.warmup(ex.warmup, unit: ex.unit) {
                 Text(warmup)
                     .font(.system(size: 15))
-                    .foregroundStyle(palette.muted)
                     .accessibilityIdentifier("gym.next.warmup")
             }
             HStack(alignment: .center, spacing: Tokens.Space.s3) {
@@ -307,7 +306,7 @@ struct GymNextCard: View {
         .padding(.top, 18)
         .padding(.bottom, Tokens.Space.s4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background { AreaLight(hue: light, level: 0.4).clipShape(RoundedRectangle(cornerRadius: NowCard.radius, style: .continuous)) }
+        .background { AreaLight(hue: light, level: 0.22).clipShape(RoundedRectangle(cornerRadius: NowCard.radius, style: .continuous)) }
         .modifier(CardEdge(shape: RoundedRectangle(cornerRadius: NowCard.radius, style: .continuous)))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("gym.next")

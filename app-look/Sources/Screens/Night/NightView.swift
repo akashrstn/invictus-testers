@@ -271,7 +271,7 @@ struct NightView: View {
         withAnimation(Motion.state(reduceMotion)) {
             engine.perform(.moveBlock(id, start: start, end: start.addingTimeInterval(end.timeIntervalSince(from))))
         }
-        model.undo.show("\(title) moved to \(TimelineLayout.clock(start))") {
+        model.undo.show("\(title) moved to \(TimelineLayout.clock(start))", about: title) {
             engine.perform(.moveBlock(id, start: from, end: end))
         }
     }
@@ -282,7 +282,7 @@ struct NightView: View {
         let taskId = tasks.first { $0.title == block.link && $0.list == PlannerTaskList.todo.rawValue }?.id
         let minutes = Int(end.timeIntervalSince(start) / 60)
         let listed = withAnimation(Motion.state(reduceMotion)) { takeOff(id, engine: engine) }
-        model.undo.show("\(title) taken off the day") {
+        model.undo.show("\(title) taken off the day", about: title) {
             if listed, let taskId {
                 model.place(taskId: taskId, start: start, minutes: minutes)
             } else {
@@ -309,7 +309,7 @@ struct NightView: View {
         withAnimation(Motion.state(reduceMotion)) {
             engine.perform(.missedTomorrow(block.id, newBlockId: UUID().uuidString.lowercased()))
         }
-        model.undo.show("\(title) moved to \(dayAfter)")
+        model.undo.show("\(title) moved to \(dayAfter)", about: title)
     }
 
     private var dayAfter: String { TodayView.weekday(dayKey: DayKey.key(target, addingDays: 1)) }
@@ -395,7 +395,7 @@ struct NightView: View {
         let length = minutes ?? row.minutes
         guard let start = chosen ?? NightPlan.firstStart(minutes: length, window: window, busy: busy()) else {
             Haptics.play(.error)
-            model.undo.show("No \(TimelineLayout.durationText(minutes: length)) free. The clock lets you pick a shorter time.")
+            model.undo.show("No \(TimelineLayout.durationText(minutes: length)) free. The clock lets you pick a shorter time.", about: row.title)
             return
         }
         let blockId: String = withAnimation(Motion.state(reduceMotion)) {
@@ -405,7 +405,7 @@ struct NightView: View {
             }
         }
         Haptics.play(.drop)
-        model.undo.show("\(row.title) at \(TimelineLayout.clock(start))") { takeOff(blockId, engine: engine) }
+        model.undo.show("\(row.title) at \(TimelineLayout.clock(start))", about: row.title) { takeOff(blockId, engine: engine) }
     }
 
     // MARK: - Folded
@@ -468,7 +468,7 @@ struct NightView: View {
             engine.perform(.missedTomorrow(item.id, newBlockId: UUID().uuidString.lowercased()))
         }
         Haptics.play(.drop)
-        model.undo.show("\(item.title) carried over to \(TodayView.weekday(dayKey: target))")
+        model.undo.show("\(item.title) carried over to \(TodayView.weekday(dayKey: target))", about: item.title)
     }
 
     /// Today's planned blocks whose time has gone: what the pile at the top goes through. A block still
@@ -483,7 +483,7 @@ struct NightView: View {
         guard let engine = model.engine else { return }
         withAnimation(Motion.state(reduceMotion)) { BlockActions(engine: engine).notNeeded(item.id) }
         Haptics.play(.drop)
-        model.undo.show("\(item.title) not needed") { BlockActions(engine: engine).notDone(item.id) }
+        model.undo.show("\(item.title) not needed", about: item.title) { BlockActions(engine: engine).notDone(item.id) }
     }
 
     private func hasExtras(_ night: NightPayload) -> Bool {
@@ -537,6 +537,8 @@ struct ToastLine: View {
     var id = "toast"
     var actionTitle: String? = nil
     var action: () -> Void = {}
+    /// Older messages wait behind this one: VoiceOver's way to them.
+    var onShowAll: (() -> Void)? = nil
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -547,6 +549,9 @@ struct ToastLine: View {
                 .foregroundStyle(palette.buttonInk)
                 .lineLimit(2)
                 .accessibilityIdentifier(id)
+                .accessibilityActions {
+                    if let onShowAll { Button("Show all messages", action: onShowAll) }
+                }
             Spacer(minLength: 0)
             if let actionTitle {
                 Button(actionTitle, action: action)

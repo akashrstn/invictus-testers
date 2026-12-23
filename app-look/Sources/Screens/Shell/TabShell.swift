@@ -51,7 +51,7 @@ struct TabShell: View {
             LockGate(state: lock) { screen }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // Under the timer, VoiceOver must not walk into Today's blocks.
-                .accessibilityHidden(model.focus.isShowing)
+                .accessibilityHidden(model.focus.isShowing || showingAdd)
 
             if model.focus.isShowing, let timer = model.focus.timer {
                 FocusTimerView(state: timer, actions: focusActions)
@@ -104,6 +104,7 @@ struct TabShell: View {
                     captureStart = start
                     showingCapture = true
                 }
+                .accessibilityAction(.escape) { closeAdd() }
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.horizontal, Tokens.Space.s4)
                 .padding(.bottom, Tokens.Size.tabbar + Tokens.Space.s4 + Tokens.Space.s2)
@@ -137,7 +138,7 @@ struct TabShell: View {
                 FloatingTabBar(selection: $selection)
                     .frame(maxWidth: .infinity)
                     .opacity(hideTabs ? 0 : 1)
-                    .allowsHitTesting(!hideTabs)
+                    .allowsHitTesting(!hideTabs && !showingAdd)
                     .accessibilityHidden(hideTabs)
                 PlusButton(hidden: tabBar.plusHidden, captureRequested: showingCapture, isOpen: showingAdd) {
                     if showingAdd {
@@ -170,6 +171,7 @@ struct TabShell: View {
         // "Open Invictus capture" (N6 task 6): the + sheet, from the Action button or Control Centre.
         .onReceive(NotificationCenter.default.publisher(for: CaptureIntentBridge.openSheet)) { _ in
             _ = CaptureIntentBridge.consumeOpen()
+            showingAdd = false
             showingCapture = true
         }
         .onAppear {
@@ -327,7 +329,6 @@ struct AddMenu: View {
         .card(26, fill: palette.paper2)
         .shadow(color: Color.black.opacity(0.3), radius: 30, x: 0, y: 14)
         .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(.isModal)
         .accessibilityIdentifier("plus.menu")
     }
 }

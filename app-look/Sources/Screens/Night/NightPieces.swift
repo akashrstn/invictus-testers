@@ -82,15 +82,18 @@ struct NightTimes: View {
         return "\(DayTimes.lengthText(Int(bed.timeIntervalSince(up) / 60))) awake"
     }
 
-    private func set(_ field: ActionDraft.DayTimeField, to time: String, book: DayTimes) {
+    private func set(_ field: ActionDraft.DayTimeField, to time: String, book: DayTimes) -> Bool {
         let wake = field == .wake ? time : book.wake(day), sleep = field == .sleep ? time : book.sleep(day)
         if let wrong = DayTimes.problem(wake: wake, sleep: sleep) {
             problem = wrong
             Haptics.play(.error)
-            return
+            return false
         }
         problem = nil
+        // Back on the time it already has: nothing to save.
+        if time == (field == .wake ? book.wake(day) : book.sleep(day)) { return true }
         model.setDayTimes([field: time], day: day, line: "\(field.title) set to \(time)")
+        return true
     }
 }
 
@@ -108,6 +111,7 @@ struct LeftOverDeck: View {
     @State private var width: CGFloat = 360
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private static let far: CGFloat = 96
 
@@ -124,7 +128,9 @@ struct LeftOverDeck: View {
                         .contentTransition(.numericText(countsDown: true))
                 }
                 pile(top, palette: palette)
-                HStack(spacing: Tokens.Space.s2) {
+                let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: Tokens.Space.s2))
+                    : AnyLayout(HStackLayout(spacing: Tokens.Space.s2))
+                row {
                     Button { fling(top, right: false) } label: { Label("Not needed", systemImage: "xmark") }
                         .buttonStyle(PillButtonStyle(primary: false))
                         .accessibilityLabel("Not needed: \(top.title)")
@@ -165,7 +171,7 @@ struct LeftOverDeck: View {
                 }
                 .offset(moved)
                 .rotationEffect(.degrees(reduceMotion ? 0 : Double(moved.width) / 26), anchor: .bottom)
-                .gesture(SidewaysPan(onChange: { moved = CGSize(width: $0, height: 0) }, onEnd: { ended(top, $0, $1) }))
+                .gesture(SidewaysPan(onChange: { if !leaving { moved = CGSize(width: $0, height: 0) } }, onEnd: { ended(top, $0, $1) }))
                 .id(top.id)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("night.left.top")
@@ -192,6 +198,7 @@ struct LeftOverDeck: View {
     }
 
     private func ended(_ item: NightPlan.Past, _ distance: CGFloat, _ speed: CGFloat) {
+        guard !leaving else { return }
         switch SwipeRule.outcome(distance: distance, speed: speed, right: true, left: true) {
         case .right: fling(item, right: true)
         case .left: fling(item, right: false)
@@ -205,7 +212,10 @@ struct LeftOverDeck: View {
         withAnimation(reduceMotion ? Motion.fade : .easeOut(duration: 0.24)) {
             moved = CGSize(width: (right ? 1 : -1) * (width + 80), height: 0)
         } completion: {
-            if right { onCarry(item) } else { onDrop(item) }
+            // A sync can take it off the pile while it flies.
+            if items.contains(where: { $0.id == item.id }) {
+                if right { onCarry(item) } else { onDrop(item) }
+            }
             moved = .zero
             leaving = false
         }

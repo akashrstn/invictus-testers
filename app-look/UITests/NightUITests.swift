@@ -30,7 +30,7 @@ final class NightUITests: XCTestCase {
     private func openStep(_ key: String, in app: XCUIApplication) {
         let step = app.buttons["night.step.\(key)"]
         XCTAssertTrue(step.waitForExistence(timeout: 10))
-        TodayUITests.scrollTo(step, in: app)
+        TodayUITests.scrollTo(step, in: app, above: 300)
         step.tap()
         expectation(for: NSPredicate(format: "value == 'open'"), evaluatedWith: step)
         waitForExpectations(timeout: 5)
@@ -52,7 +52,7 @@ final class NightUITests: XCTestCase {
     /// The boards' chunks sit in a row along the foot of the screen: slides it until this one shows.
     /// Anything else is in the page.
     private func bring(_ row: XCUIElement, in app: XCUIApplication) {
-        guard row.identifier.hasPrefix("night.chunk.") else { return TodayUITests.scrollTo(row, in: app) }
+        guard row.identifier.hasPrefix("night.chunk.") else { return TodayUITests.scrollTo(row, in: app, above: 300) }
         let edge = app.windows.firstMatch.frame.maxX
         var tries = 0
         while !(row.isHittable && row.frame.maxX < edge) && tries < 6 {
@@ -101,7 +101,7 @@ final class NightUITests: XCTestCase {
 
         NightUITests.slideDone(in: app)
         XCTAssertTrue(app.staticTexts["screen.today"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.staticTexts["screen.night"].exists)
+        waitGone(app.staticTexts["screen.night"])
     }
 
     func testUndoPutsAToDoBack() {
@@ -143,12 +143,12 @@ final class NightUITests: XCTestCase {
         let slot = app.buttons["today.free.11:30"]
         XCTAssertTrue(slot.waitForExistence(timeout: 15), "the earlier pick ends at 11:30")
         XCTAssertFalse(app.descendants(matching: .any)["today.now"].exists)
-        TodayUITests.scrollTo(slot, in: app)
+        TodayUITests.scrollTo(slot, in: app, above: 300)
         slot.tap()
         XCTAssertTrue(app.staticTexts["screen.fill"].waitForExistence(timeout: 10))
         let chunk = app.buttons["fill.chunk.cmodb-01"]
         XCTAssertTrue(chunk.waitForExistence(timeout: 5))
-        TodayUITests.scrollTo(chunk, in: app)
+        TodayUITests.scrollTo(chunk, in: app, above: 300)
         chunk.tap()
         XCTAssertTrue(app.buttons["today.free.12:00"].waitForExistence(timeout: 10))
         waitGone(app.buttons["night.chunk.cmodb-01"])
@@ -182,7 +182,7 @@ final class NightUITests: XCTestCase {
         let left = element(app, prefix: "night.review.left.", label: "Module A: read chapter 2")
         XCTAssertTrue(left.exists)
         let carry = app.buttons["Carry over: Module A: read chapter 2"]
-        TodayUITests.scrollTo(carry, in: app)
+        TodayUITests.scrollTo(carry, in: app, above: 300)
         carry.tap()
         waitGone(carry)
     }
@@ -194,10 +194,10 @@ final class NightUITests: XCTestCase {
         let upper = app.buttons["night.gym.upper-a"]
         let lower = app.buttons["night.gym.lower-a"]
         XCTAssertTrue(upper.waitForExistence(timeout: 10))
-        TodayUITests.scrollTo(upper, in: app)
+        TodayUITests.scrollTo(upper, in: app, above: 300)
         upper.tap()
         waitValue(upper, "picked")
-        TodayUITests.scrollTo(lower, in: app)
+        TodayUITests.scrollTo(lower, in: app, above: 300)
         lower.tap()
         waitValue(lower, "picked")
         waitValue(upper, "not picked")
@@ -216,16 +216,16 @@ final class NightUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["night.review.sorted.cap-seed-2"].exists)
         // N7: a summarised link shows its summary, folded until opened.
         let summary = app.descendants(matching: .any)["night.review.rvc-cap-seed-3.summary"]
-        TodayUITests.scrollTo(summary, in: app)
+        TodayUITests.scrollTo(summary, in: app, above: 300)
         XCTAssertTrue(summary.exists)
         XCTAssertFalse(app.staticTexts["5. Practise five minutes a day."].exists, "folded")
         let toggle = app.buttons["night.review.rvc-cap-seed-3.summary.toggle"]
-        TodayUITests.scrollTo(toggle, in: app)
+        TodayUITests.scrollTo(toggle, in: app, above: 300)
         toggle.tap()
         XCTAssertTrue(app.staticTexts["5. Practise five minutes a day."].waitForExistence(timeout: 5))
 
         let approve = app.buttons["night.review.draft-cmoda-04.approve"]
-        TodayUITests.scrollTo(approve, in: app)
+        TodayUITests.scrollTo(approve, in: app, above: 300)
         approve.tap()
         expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: draft)
         waitForExpectations(timeout: 15)
@@ -233,7 +233,7 @@ final class NightUITests: XCTestCase {
         let loft = app.descendants(matching: .any)["night.review.item.rv-seed-ns"]
         let bin = app.buttons["night.review.rv-seed-ns.bin"]
         XCTAssertTrue(bin.waitForExistence(timeout: 5))
-        TodayUITests.scrollTo(bin, in: app)
+        TodayUITests.scrollTo(bin, in: app, above: 300)
         bin.tap()
         expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: loft)
         waitForExpectations(timeout: 15)
