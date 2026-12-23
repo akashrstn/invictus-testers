@@ -55,6 +55,8 @@ struct TabShell: View {
 
             if model.focus.isShowing, let timer = model.focus.timer {
                 FocusTimerView(state: timer, actions: focusActions)
+                    // It moves as one: without this a button on its own spring trails behind the rest.
+                    .geometryGroup()
                     // It rises a little and fades in, the way the Now card grows into it, and leaves
                     // by sliding down whole: two screens fading through each other read as a ghost.
                     // With Reduce Motion it only fades.
