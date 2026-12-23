@@ -1,0 +1,396 @@
+import XCTest
+import SwiftData
+import SwiftUI
+@testable import Invictus
+
+private final class GymTestClock {
+    var now = Date()
+}
+
+/// Night 10: the gym payload, the phone's session store, and an offline session reaching the
+/// fixture server once. Everything here is invented.
+@MainActor
+final class GymTests: XCTestCase {
+    private func decodeSnake(_ object: [String: Any]) throws -> GymPayload {
+        let data = try JSONSerialization.data(withJSONObject: object)
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try decoder.decode(GymPayload.self, from: data)
+    }
+
+    private func fixturePayload() throws -> GymPayload {
+        try decodeSnake(FixtureGym().payload(today: DayKey.key(for: Date())))
+    }
+
+    private func split(_ payload: GymPayload, _ name: String) throws -> GymSplit {
+        try XCTUnwrap(payload.split(named: name), "no split \(name)")
+    }
+
+    // MARK: - Payload
+
+    func testPayloadDecodesFromTheServerShape() throws {
+        let payload = try fixturePayload()
+        XCTAssertEqual(payload.splits.map(\.name), ["Push", "Pull", "Legs", "Arms and core"])
+        XCTAssertEqual(payload.todaySplit, "Push")
+        XCTAssertNil(payload.tomorrowSplit)
+        XCTAssertNil(payload.session)
+
+        let push = try split(payload, "Push")
+        XCTAssertEqual(push.groups.map(\.name), ["Chest", "Triceps"])
+        XCTAssertEqual(push.slots.count, 3)
+        let pick = push.slots[1]
+        XCTAssertTrue(pick.isPickOne)
+        XCTAssertEqual(pick.options, ["Machine incline press", "Dumbbell incline press"])
+        XCTAssertEqual(pick.repsLow, 8)
+        XCTAssertEqual(pick.repsHigh, 10)
+
+        let row = try XCTUnwrap(payload.exercises["Cable row"])
+        XCTAssertEqual(row.weight, 50)
+        XCTAssertEqual(row.step, 2.5)
+        XCTAssertEqual(row.history.count, 2)
+        XCTAssertEqual(row.history.first?.sets.count, 3)
+        XCTAssertEqual(row.trend.count, 2)
+        XCTAssertEqual(row.best?.reps, 10)
+        XCTAssertEqual(row.suggestion?.weight, 52.5)
+        XCTAssertEqual(row.suggestion?.reps, 8)
+        XCTAssertEqual(row.suggestion?.asksForDecision, true)
+        XCTAssertEqual(row.warmup, GymWarmup(weight: 30, reps: 6))
+
+        let chin = try XCTUnwrap(payload.exercises["Weighted chin-up"])
+        XCTAssertNil(chin.weight)
+        XCTAssertNil(chin.warmup)
+        XCTAssertEqual(chin.suggestion?.asksForDecision, false)
+    }
+
+    func testWarmupLine() throws {
+        XCTAssertEqual(GymFormat.warmup(GymWarmup(weight: 45, reps: 6)), "Warm-up: 1 × 6 at 45 kg")
+        XCTAssertEqual(GymFormat.warmup(GymWarmup(weight: nil, reps: 4)), "Warm-up: 1 × 4 at bodyweight")
+        XCTAssertNil(GymFormat.warmup(GymWarmup(weight: nil, reps: nil)))
+        XCTAssertNil(GymFormat.warmup(nil))
+        // The server's own shape, and an older server that sends no warm-up.
+        let sent = try decodeSnake(["splits": [], "exercises": [
+            "A": ["name": "A", "warmup": ["weight": 17.5, "reps": 6]],
+            "B": ["name": "B", "warmup": ["weight": NSNull(), "reps": 4]],
+            "C": ["name": "C"],
+        ]])
+        XCTAssertEqual(sent.exercises["A"]?.warmup, GymWarmup(weight: 17.5, reps: 6))
+        XCTAssertEqual(sent.exercises["B"]?.warmup, GymWarmup(weight: nil, reps: 4))
+        XCTAssertNil(sent.exercises["C"]?.warmup)
+    }
+
+    func testAGapSlotShowsThreeSets() throws {
+        let legs = try split(try fixturePayload(), "Legs")
+        let gap = legs.slots[0]
+        XCTAssertFalse(gap.given)
+        XCTAssertNil(gap.sets)
+        XCTAssertEqual(gap.plannedSets, 3)
+    }
+
+    func testOneBadItemIsSkippedNotTheWholeObject() throws {
+        var body = FixtureGym().payload(today: "2027-01-07")
+        var splits = body["splits"] as? [[String: Any]] ?? []
+        splits.append(["id": 7, "name": NSNull()])
+        body["splits"] = splits
+        var exercises = body["exercises"] as? [String: Any] ?? [:]
+        exercises["Broken"] = "not an object"
+        body["exercises"] = exercises
+        let payload = try decodeSnake(body)
+        XCTAssertEqual(payload.splits.count, 4)
+        XCTAssertEqual(payload.exercises.count, 10)
+    }
+
+    func testCacheRoundTrip() throws {
+        let payload = try fixturePayload()
+        let back = GymPayload.fromCache(payload.cacheData())
+        XCTAssertEqual(back, payload)
+        XCTAssertEqual(GymPayload.fromCache(nil), .empty)
+        XCTAssertEqual(GymPayload.fromCache(Data("junk".utf8)), .empty)
+    }
+
+    func testSplitsNamedByLetterTakeTheirColourFromTheirPlace() {
+        // Since 6 Dec 2026 his splits are Day A, Day B, Day C: no name match, so the place in the
+        // list decides, and every screen passes that place so a day keeps one colour throughout.
+        XCTAssertEqual(GymAccent.color(for: "Day A", index: 0), Tokens.Gym.push)
+        XCTAssertEqual(GymAccent.color(for: "Day B", index: 1), Tokens.Gym.pull)
+        XCTAssertEqual(GymAccent.color(for: "Day C", index: 2), Tokens.Gym.legs)
+        XCTAssertEqual(GymAccent.color(for: "Pull", index: 0), Tokens.Gym.pull)
+    }
+
+    func testFormat() {
+        XCTAssertEqual(GymFormat.number(62.5), "62.5")
+        XCTAssertEqual(GymFormat.number(60), "60")
+        XCTAssertNil(GymFormat.weight(nil))
+        XCTAssertEqual(GymFormat.weight(22.5), "22.5 kg")
+    }
+
+    // MARK: - Store
+
+    func testNextSlotAndDoneCount() throws {
+        let payload = try fixturePayload()
+        let gym = GymStore(container: nil)
+        gym.serverUpdate(payload)
+        var sent: [ActionDraft] = []
+        gym.perform = { sent.append($0) }
+        let push = try split(payload, "Push")
+
+        XCTAssertEqual(gym.defaultSplit, "Push")
+        XCTAssertFalse(gym.isRunning)
+        XCTAssertEqual(gym.nextSlot(push)?.slot.key, "Barbell floor press")
+        XCTAssertEqual(gym.doneCount(push), 0)
+
+        for n in 1...3 {
+            gym.log(exercise: "Barbell floor press", setNo: n, reps: 5, weight: 60, split: "Push")
+        }
+        XCTAssertTrue(gym.isRunning)
+        XCTAssertEqual(gym.doneCount(push), 1)
+        XCTAssertEqual(gym.nextSlot(push)?.slot.options.first, "Machine incline press")
+        // One start, then three sets.
+        XCTAssertEqual(sent.map(\.type), ["start_gym_session", "log_set", "log_set", "log_set"])
+
+        // Correcting a set replaces it, not adds one.
+        gym.log(exercise: "Barbell floor press", setNo: 2, reps: 4, weight: 60, split: "Push")
+        XCTAssertEqual(gym.loggedSets("Barbell floor press", split: "Push").map(\.reps), [5, 4, 5])
+        // Another split shows nothing logged.
+        XCTAssertTrue(gym.loggedSets("Barbell floor press", split: "Pull").isEmpty)
+
+        gym.clear(exercise: "Barbell floor press", setNo: 3, split: "Push")
+        XCTAssertEqual(gym.doneCount(push), 0)
+        XCTAssertTrue(sent.last?.data["reps"] is NSNull)
+    }
+
+    func testSwapPicksTheOtherOption() throws {
+        let payload = try fixturePayload()
+        let gym = GymStore(container: nil)
+        gym.serverUpdate(payload)
+        let slot = try split(payload, "Push").slots[1]
+        XCTAssertEqual(gym.chosen(slot), "Machine incline press")
+        gym.swap(slot: slot, to: "Dumbbell incline press", split: "Push")
+        XCTAssertEqual(gym.chosen(slot), "Dumbbell incline press")
+        // Not one of the options: ignored.
+        gym.swap(slot: slot, to: "Cable row", split: "Push")
+        XCTAssertEqual(gym.chosen(slot), "Dumbbell incline press")
+    }
+
+    func testStartingAnotherSplitEndsTheFirst() throws {
+        let gym = GymStore(container: nil)
+        gym.serverUpdate(try fixturePayload())
+        var sent: [String] = []
+        gym.perform = { sent.append($0.type) }
+        let first = gym.start(split: "Push")
+        XCTAssertEqual(gym.start(split: "Push"), first, "same split: same session")
+        let second = gym.start(split: "Pull")
+        XCTAssertNotEqual(second, first)
+        XCTAssertEqual(gym.session?.split, "Pull")
+        XCTAssertEqual(sent, ["start_gym_session", "end_gym_session", "start_gym_session"])
+        gym.end()
+        XCTAssertFalse(gym.isRunning)
+    }
+
+    func testTargetUsesTheSuggestionThenAcceptMovesTheWeight() throws {
+        let payload = try fixturePayload()
+        let gym = GymStore(container: nil)
+        gym.serverUpdate(payload)
+        var sent: [ActionDraft] = []
+        gym.perform = { sent.append($0) }
+        let slot = try split(payload, "Pull").slots[0]
+
+        let before = gym.target(for: slot, exercise: "Cable row")
+        XCTAssertEqual(before.reps, 8)
+        XCTAssertEqual(before.weight, 50)
+
+        gym.acceptTarget(exercise: "Cable row", weight: 52.5, reps: 8)
+        XCTAssertEqual(gym.target(for: slot, exercise: "Cable row").weight, 52.5)
+        XCTAssertEqual(gym.exercise("Cable row").suggestion?.asksForDecision, false)
+        XCTAssertEqual(sent.map(\.type), ["set_next_target"])
+        XCTAssertEqual(sent.first?.data["weight"] as? Double, 52.5)
+    }
+
+    func testMissingExerciseIsAPlaceholder() {
+        let gym = GymStore(container: nil)
+        let ex = gym.exercise("Nothing like this")
+        XCTAssertTrue(ex.missing)
+        XCTAssertEqual(ex.name, "Nothing like this")
+    }
+
+    func testLocalSessionSurvivesARelaunch() throws {
+        let container = try makeContainer(inMemory: true)
+        let gym = GymStore(container: container)
+        gym.serverUpdate(try fixturePayload())
+        gym.log(exercise: "Cable curl", setNo: 1, reps: 8, weight: 15, split: "Pull")
+        let again = GymStore(container: container)
+        XCTAssertEqual(again.session?.id, gym.session?.id)
+        XCTAssertEqual(again.loggedSets("Cable curl", split: "Pull").map(\.reps), [8])
+    }
+
+    // MARK: - Two splits in one day (testers, 5 Dec: saved sets vanished after switching split)
+
+    func testSetsStayWhenAnotherSplitIsLogged() throws {
+        let payload = try fixturePayload()
+        let gym = GymStore(container: nil)
+        gym.serverUpdate(payload)
+        let push = try split(payload, "Push")
+        let pull = try split(payload, "Pull")
+
+        for n in 1...3 { gym.log(exercise: "Barbell floor press", setNo: n, reps: 5, weight: 60, split: "Push") }
+        gym.end()
+        for n in 1...3 { gym.log(exercise: "Cable row", setNo: n, reps: 8, weight: 52.5, split: "Pull") }
+
+        XCTAssertEqual(gym.loggedSets("Barbell floor press", split: "Push").map(\.reps), [5, 5, 5],
+                       "Push keeps its sets while Pull is logged")
+        XCTAssertEqual(gym.doneCount(push), 1)
+        XCTAssertEqual(gym.doneCount(pull), 1)
+
+        // Back on Push for another exercise: neither split loses a set.
+        gym.log(exercise: "Cable pushdown", setNo: 1, reps: 10, weight: 25, split: "Push")
+        XCTAssertEqual(gym.loggedSets("Cable row", split: "Pull").map(\.weight), [52.5, 52.5, 52.5])
+        XCTAssertEqual(gym.loggedSets("Barbell floor press", split: "Push").count, 3)
+        XCTAssertEqual(gym.loggedSets("Cable pushdown", split: "Push").count, 1)
+        XCTAssertEqual(gym.doneCount(push), 1)
+        XCTAssertEqual(gym.doneCount(pull), 1)
+
+        // Clearing a set logged in the earlier Push session takes it away.
+        gym.clear(exercise: "Barbell floor press", setNo: 3, split: "Push")
+        XCTAssertEqual(gym.loggedSets("Barbell floor press", split: "Push").map(\.setNo), [1, 2])
+    }
+
+    func testEarlierSplitSurvivesARelaunch() throws {
+        let container = try makeContainer(inMemory: true)
+        let gym = GymStore(container: container)
+        gym.serverUpdate(try fixturePayload())
+        gym.log(exercise: "Barbell floor press", setNo: 1, reps: 5, weight: 60, split: "Push")
+        gym.end()
+        gym.log(exercise: "Cable curl", setNo: 1, reps: 8, weight: 15, split: "Pull")
+        let again = GymStore(container: container)
+        XCTAssertEqual(again.loggedSets("Barbell floor press", split: "Push").map(\.reps), [5])
+        XCTAssertEqual(again.loggedSets("Cable curl", split: "Pull").map(\.reps), [8])
+    }
+
+    func testSetsStayAfterSyncsAndShowInLastSessions() async throws {
+        let server = FixtureServer()
+        let token = server.issueToken()
+        let container = try makeContainer(inMemory: true)
+        let api = APIClient(baseURL: server.baseURL, session: server.makeSession(), token: { token })
+        let clock = GymTestClock()
+        let engine = SyncEngine(container: container, api: api, now: { clock.now })
+        let gym = GymStore(container: container)
+        engine.onGym = { gym.serverUpdate($0) }
+        gym.perform = { draft in _ = try? engine.queue.enqueue(draft) }
+        await engine.syncNow()
+        let push = try split(gym.payload, "Push")
+
+        for n in 1...3 { gym.log(exercise: "Barbell floor press", setNo: n, reps: 5, weight: 60, split: "Push") }
+        gym.end()
+        clock.now = clock.now.addingTimeInterval(3)
+        await engine.syncNow(force: true)
+        for n in 1...3 { gym.log(exercise: "Cable row", setNo: n, reps: 8, weight: 52.5, split: "Pull") }
+        clock.now = clock.now.addingTimeInterval(3)
+        await engine.syncNow(force: true)
+        gym.end()
+        clock.now = clock.now.addingTimeInterval(3)
+        await engine.syncNow(force: true)
+        XCTAssertEqual(try engine.queue.pending().count, 0)
+
+        XCTAssertEqual(gym.doneCount(push), 1, "Push still shows its exercise done after Pull was logged and synced")
+        XCTAssertEqual(gym.loggedSets("Barbell floor press", split: "Push").count, 3)
+        XCTAssertEqual(gym.loggedSets("Cable row", split: "Pull").count, 3)
+        // Today's sets lead "Last sessions", as on the real server.
+        XCTAssertEqual(gym.exercise("Cable row").history.first?.sets.map(\.weight), [52.5, 52.5, 52.5])
+        XCTAssertEqual(gym.exercise("Barbell floor press").history.first?.sets.map(\.reps), [5, 5, 5])
+    }
+
+    func testAnExerciseWithNoHistorySuggestsThePlansReps() throws {
+        let payload = try fixturePayload()
+        // The split says 3 x 5: the suggestion carries the 5, as the real server's does.
+        XCTAssertEqual(payload.exercises["Barbell floor press"]?.suggestion?.reps, 5)
+        // No weight in the note: the reason does not talk about "the note's weight".
+        let chin = try XCTUnwrap(payload.exercises["Weighted chin-up"]?.suggestion)
+        XCTAssertFalse(chin.reason.contains("note's weight"), chin.reason)
+    }
+
+    func testSuggestionHeadlineNeverShowsAQuestionMarkForReps() throws {
+        let payload = try fixturePayload()
+        let press = try split(payload, "Push").slots[0]
+        let none = GymSuggestion(weight: 60, reps: nil, change: "none", reason: "")
+        // The suggestion has no reps: the split's 3 x 5 stands in.
+        XCTAssertEqual(GymSuggestionCard.headline(slot: press, suggestion: none, unit: "kg"), "3 × 5 at 60 kg today?")
+        let gap = try split(payload, "Legs").slots[0]
+        XCTAssertEqual(GymSuggestionCard.headline(slot: gap, suggestion: none, unit: "kg"), "60 kg today?")
+        XCTAssertNil(GymSuggestionCard.headline(slot: gap, suggestion: GymSuggestion(weight: nil, reps: nil, change: "none", reason: ""), unit: "kg"))
+        let up = GymSuggestion(weight: 52.5, reps: 8, change: "up", reason: "")
+        XCTAssertEqual(GymSuggestionCard.headline(slot: try split(payload, "Pull").slots[0], suggestion: up, unit: "kg"),
+                       "3 × 8 at 52.5 kg today?")
+    }
+
+    func testTheNextSetStartsOnTheWeightJustSaved() {
+        let target = GymSet(reps: 5, weight: 60)
+        let saved = LocalGymSet(id: "a", exercise: "Barbell floor press", setNo: 1, reps: 6, weight: 62.5, at: Date())
+        XCTAssertEqual(GymLogSetScreen.firstValues(logged: [], setNo: 1, target: target), target)
+        XCTAssertEqual(GymLogSetScreen.firstValues(logged: [saved], setNo: 2, target: target), GymSet(reps: 5, weight: 62.5))
+        XCTAssertEqual(GymLogSetScreen.firstValues(logged: [saved], setNo: 1, target: target), GymSet(reps: 6, weight: 62.5))
+    }
+
+    func testADoneRowShowsWhatWasLifted() {
+        func set(_ n: Int, _ reps: Int, _ weight: Double?) -> LocalGymSet {
+            LocalGymSet(id: "s\(n)", exercise: "Cable row", setNo: n, reps: reps, weight: weight, at: Date())
+        }
+        XCTAssertNil(GymFormat.lifted([]))
+        let even = GymFormat.lifted([set(1, 8, 52.5), set(2, 8, 52.5), set(3, 8, 55)])
+        XCTAssertEqual(even?.setsReps, "3 × 8")
+        XCTAssertEqual(even?.weight, 55)
+        let mixed = GymFormat.lifted([set(1, 8, nil), set(2, 7, nil)])
+        XCTAssertEqual(mixed?.setsReps, "2 sets")
+        XCTAssertNil(mixed?.weight)
+    }
+
+    // MARK: - Offline session, synced once
+
+    func testOfflineSessionReachesTheServerOnce() async throws {
+        let server = FixtureServer()
+        let token = server.issueToken()
+        let container = try makeContainer(inMemory: true)
+        let api = APIClient(baseURL: server.baseURL, session: server.makeSession(), token: { token })
+        let clock = GymTestClock()
+        let engine = SyncEngine(container: container, api: api, now: { clock.now })
+        let gym = GymStore(container: container)
+        engine.onGym = { gym.serverUpdate($0) }
+        gym.perform = { draft in _ = try? engine.queue.enqueue(draft) }
+
+        await engine.syncNow()
+        XCTAssertEqual(gym.payload.splits.count, 4)
+
+        // In the basement: a whole exercise logged with no signal.
+        server.goOffline()
+        for n in 1...3 {
+            gym.log(exercise: "Cable row", setNo: n, reps: 10, weight: 52.5, split: "Pull")
+        }
+        gym.log(exercise: "Cable row", setNo: 3, reps: 9, weight: 52.5, split: "Pull")
+        gym.end()
+        await engine.syncNow()
+        XCTAssertTrue(engine.isOffline)
+        XCTAssertEqual(server.gymAppliedCount, 0)
+        XCTAssertEqual(gym.loggedSets("Cable row", split: "Pull").count, 3, "the phone keeps the sets")
+
+        // Signal again: everything arrives, each set once.
+        server.goOnline()
+        clock.now = clock.now.addingTimeInterval(3)
+        await engine.syncNow(force: true)
+        XCTAssertEqual(try engine.queue.pending().count, 0)
+        let stored = server.gymSets(exercise: "Cable row")
+        XCTAssertEqual(stored.count, 3)
+        XCTAssertEqual(stored.compactMap { $0["set_no"] as? Int }.sorted(), [1, 2, 3])
+        XCTAssertEqual(stored.first { ($0["set_no"] as? Int) == 3 }?["reps"] as? Int, 9)
+        // start + 4 log_set + end
+        XCTAssertEqual(server.gymAppliedCount, 6)
+
+        // Another sync sends nothing again.
+        let before = server.actionRequestCount
+        await engine.syncNow(force: true)
+        XCTAssertEqual(server.actionRequestCount, before)
+        XCTAssertEqual(server.gymAppliedCount, 6)
+
+        // The server saw it ended, so the phone's copy is cleared and the server's shows.
+        XCTAssertNil(gym.local)
+        XCTAssertEqual(gym.session?.sets.count, 3)
+        XCTAssertFalse(gym.isRunning)
+    }
+}

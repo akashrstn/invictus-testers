@@ -1,0 +1,244 @@
+import Foundation
+import Observation
+import ActivityKit
+import UserNotifications
+
+extension BlockArea {
+    /// The area colour as "#RRGGBB" for the Live Activity and the widget. The neutral area uses
+    /// the dark muted grey, which reads on the lock screen's dark background.
+    var activityHex: String {
+        switch self {
+        case .education: return Tokens.Hex.education
+        case .faith: return Tokens.Hex.faith
+        case .interests: return Tokens.Hex.interests
+        case .free: return Tokens.Hex.free
+        case .neutral: return Tokens.Hex.darkMuted
+        }
+    }
+
+    /// The name on the timer's chip.
+    var title: String {
+        switch self {
+        case .education: return "Education"
+        case .faith: return "Faith"
+        case .interests: return "Interests"
+        case .free: return "Free time"
+        case .neutral: return "Fixed"
+        }
+    }
+}
+
+/// Runs the focus timer: one at a time, saved so a relaunch shows it again.
+/// Start queues `start_timer`, +25 min queues `extend_timer`, Done and Not needed queue
+/// `stop_timer` and then tick (or mark not needed) the block; Replan goes back to Today and
+/// opens the per-block replan sheet. With `systemFeatures` on, it also keeps a Live Activity
+/// (when the person allows them) and one plain local notification at the end.
+@MainActor
+@Observable
+final class FocusTimerController {
+    static let defaultsKey = "focus.timer"
+    static let endNotificationId = "focus.end"
+    /// A saved timer that ended longer ago than this is not shown again after a relaunch.
+    static let forgetAfter: TimeInterval = 6 * 3600
+
+    private(set) var timer: FocusTimerState?
+    /// The timer screen is showing. Closing it leaves the timer running; Open timer brings it back.
+    var isPresented = false
+
+    /// The queue the timer's actions go through; set by AppModel while an engine runs.
+    @ObservationIgnored var actions: BlockActions?
+
+    private let defaults: UserDefaults?
+    private let systemFeatures: Bool
+    private let now: () -> Date
+    @ObservationIgnored private var activity: Activity<FocusActivityAttributes>?
+
+    /// `defaults` nil keeps nothing between launches. `systemFeatures` false makes no Live
+    /// Activity and no notification (unit tests and fixture mode).
+    init(defaults: UserDefaults?, systemFeatures: Bool, now: @escaping () -> Date = { AppClock.now() }) {
+        self.defaults = defaults
+        self.systemFeatures = systemFeatures
+        self.now = now
+
+        var restored: FocusTimerState? = nil
+        if let data = defaults?.data(forKey: FocusTimerController.defaultsKey),
+           let saved = try? JSONDecoder().decode(FocusTimerState.self, from: data),
+           now().timeIntervalSince(saved.endsAt) < FocusTimerController.forgetAfter {
+            restored = saved
+        } else {
+            defaults?.removeObject(forKey: FocusTimerController.defaultsKey)
+        }
+        timer = restored
+        // A timer that ran out while the app was away is kept (Done or Not needed still go to
+        // its block) but not shown again on its own.
+        isPresented = restored.map { !$0.isOver(at: now()) } ?? false
+
+        if systemFeatures {
+            for running in Activity<FocusActivityAttributes>.activities {
+                if let restored, running.attributes.timerId == restored.id, activity == nil {
+                    activity = running
+                } else {
+                    Task { await running.end(nil, dismissalPolicy: .immediate) }
+                }
+            }
+        }
+    }
+
+    /// The timer screen is up.
+    var isShowing: Bool { timer != nil && isPresented }
+
+    /// A timer is counting down (not just kept after its time ran out).
+    func isRunning(at date: Date) -> Bool {
+        guard let timer else { return false }
+        return !timer.isOver(at: date)
+    }
+
+    /// "Time is up for Module A: read chapter 2"
+    nonisolated static func endBody(title: String) -> String {
+        "Time is up for " + title
+    }
+
+    // MARK: - Buttons
+
+    /// Starts a timer for the block, or shows the one already running for it.
+    func start(block: Block) {
+        if let running = timer, running.blockId == block.id {
+            isPresented = true
+            return
+        }
+        if timer != nil {
+            finish(outcome: "stopped") { _ in }
+        }
+        let moment = now()
+        let area = block.area
+        let state = FocusTimerState(
+            id: UUID().uuidString.lowercased(), blockId: block.id, title: block.title,
+            firstStep: block.firstStep, area: area.rawValue, areaHex: area.activityHex,
+            startedAt: moment,
+            plannedMinutes: FocusTimerState.plannedMinutes(blockStart: block.start, blockEnd: block.end, now: moment),
+            extendedMinutes: 0)
+        timer = state
+        isPresented = true
+        save()
+        actions?.perform(draft: .startTimer(id: state.id, blockId: block.id, minutes: state.plannedMinutes))
+        startActivity(state)
+        scheduleEnd(state)
+    }
+
+    /// +25 min.
+    func extend(by minutes: Int = FocusTimerState.extendStep) {
+        guard var state = timer else { return }
+        state.extend(by: minutes)
+        timer = state
+        save()
+        actions?.perform(draft: .extendTimer(id: state.id, minutes: minutes))
+        updateActivity(state)
+        scheduleEnd(state)
+    }
+
+    func done() {
+        finish(outcome: "done") { [actions] blockId in
+            if let blockId { actions?.done(blockId) }
+        }
+    }
+
+    func notNeeded() {
+        finish(outcome: "not_needed") { [actions] blockId in
+            if let blockId { actions?.notNeeded(blockId) }
+        }
+    }
+
+    /// Today's replan sheet should open (set by the timer's Replan, cleared by Today).
+    var replanRequested = false
+
+    /// Replan from the timer: back to Today with the per-block replan sheet open. The timer keeps
+    /// running (its block is started, so the sheet does not move it).
+    func replan() {
+        isPresented = false
+        replanRequested = true
+    }
+
+    /// Hides the screen; the timer keeps running.
+    func close() {
+        isPresented = false
+    }
+
+    /// The block notifications are rebuilt after each sync, which removes every pending
+    /// request; this puts the timer's end notification back.
+    func rescheduleEnd() {
+        guard let timer else { return }
+        scheduleEnd(timer)
+    }
+
+    // MARK: - Pieces
+
+    private func finish(outcome: String, then: (String?) -> Void) {
+        guard let state = timer else { return }
+        actions?.perform(draft: .stopTimer(id: state.id, outcome: outcome))
+        then(state.blockId)
+        timer = nil
+        isPresented = false
+        save()
+        endActivity()
+        cancelEnd()
+    }
+
+    private func save() {
+        guard let defaults else { return }
+        if let timer, let data = try? JSONEncoder().encode(timer) {
+            defaults.set(data, forKey: FocusTimerController.defaultsKey)
+        } else {
+            defaults.removeObject(forKey: FocusTimerController.defaultsKey)
+        }
+    }
+
+    // MARK: - Live Activity
+
+    private func content(_ state: FocusTimerState) -> ActivityContent<FocusActivityAttributes.ContentState> {
+        ActivityContent(state: state.activityState, staleDate: state.endsAt.addingTimeInterval(60))
+    }
+
+    private func startActivity(_ state: FocusTimerState) {
+        guard systemFeatures, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        endActivity()
+        activity = try? Activity<FocusActivityAttributes>.request(
+            attributes: FocusActivityAttributes(timerId: state.id),
+            content: content(state),
+            pushType: nil)
+    }
+
+    private func updateActivity(_ state: FocusTimerState) {
+        guard let current = activity else { return }
+        let next = content(state)
+        Task { await current.update(next) }
+    }
+
+    private func endActivity() {
+        guard let current = activity else { return }
+        activity = nil
+        Task { await current.end(nil, dismissalPolicy: .immediate) }
+    }
+
+    // MARK: - End notification
+
+    private func scheduleEnd(_ state: FocusTimerState) {
+        guard systemFeatures else { return }
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [FocusTimerController.endNotificationId])
+        let seconds = state.endsAt.timeIntervalSince(now())
+        guard seconds > 0 else { return }
+        let message = UNMutableNotificationContent()
+        message.body = FocusTimerController.endBody(title: state.title)
+        message.sound = UNNotificationSound.default
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, seconds), repeats: false)
+        let request = UNNotificationRequest(identifier: FocusTimerController.endNotificationId,
+                                            content: message, trigger: trigger)
+        center.add(request) { _ in }
+    }
+
+    private func cancelEnd() {
+        guard systemFeatures else { return }
+        UNUserNotificationCenter.current()
+            .removePendingNotificationRequests(withIdentifiers: [FocusTimerController.endNotificationId])
+    }
+}

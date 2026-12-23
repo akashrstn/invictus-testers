@@ -1,0 +1,290 @@
+import SwiftUI
+
+/// What the timer screen's buttons do.
+struct FocusTimerActions {
+    /// Adds this many minutes.
+    var extend: (Int) -> Void = { _ in }
+    var replan: () -> Void = {}
+    var done: () -> Void = {}
+    var notNeeded: () -> Void = {}
+    var close: () -> Void = {}
+}
+
+/// Inside a block: its name, a dial with the time left, and the light of its area rising from the
+/// foot of the page. The dial turns: pulling the knob on gives the block more time, 5 minutes a
+/// step. Under it when it ends, then +25 min and Done; Not needed and Replan are in the corner menu.
+///
+/// Only the dial and the digits update every second (their own TimelineView); the title, the
+/// buttons, Today underneath, the notifications and the widget are not touched by the tick.
+struct FocusTimerView: View {
+    let state: FocusTimerState
+    var actions = FocusTimerActions()
+    /// A fixed moment for snapshots; nil follows the clock, once a second.
+    var fixedNow: Date? = nil
+
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var palette: Tokens.Palette { Tokens.Palette.for(scheme) }
+    private var area: BlockArea { BlockArea(rawValue: state.area) ?? .neutral }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            bar
+            GeometryReader { space in
+                ScrollView {
+                    VStack(spacing: Tokens.Space.s5) {
+                        heading
+                        Spacer(minLength: 0)
+                        FocusClock(state: state, fixedNow: fixedNow, area: area, onExtend: actions.extend)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, Tokens.Space.s4)
+                    .padding(.vertical, Tokens.Space.s3)
+                    .frame(maxWidth: .infinity, minHeight: space.size.height)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+            }
+            buttons
+                .padding(.horizontal, Tokens.Space.s4)
+                // Room for the floating +, which stays while the tab bar hides.
+                .padding(.bottom, Tokens.Size.tabbar + Tokens.Space.s4)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            AreaLight(area: area, level: 0.34, overPage: true).ignoresSafeArea()
+        }
+        .background(palette.paper.ignoresSafeArea())
+    }
+
+    private var bar: some View {
+        HStack {
+            Button(action: actions.close) { round("chevron.down") }
+                .buttonStyle(PressableStyle())
+                .accessibilityLabel("Back to Today, the timer keeps running")
+                .accessibilityIdentifier("timer.close")
+            Spacer()
+            Menu {
+                Button("Replan the rest of today", systemImage: "arrow.triangle.2.circlepath", action: actions.replan)
+                    .accessibilityIdentifier("timer.replan")
+                Button("Not needed", systemImage: "xmark", action: actions.notNeeded)
+                    .accessibilityIdentifier("timer.notNeeded")
+            } label: {
+                round("ellipsis")
+            }
+            .accessibilityLabel("More")
+            .accessibilityIdentifier("timer.more")
+        }
+        .padding(.horizontal, Tokens.Space.s4)
+        .padding(.top, Tokens.Space.s2)
+    }
+
+    private func round(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 17, weight: .medium))
+            .foregroundStyle(palette.ink)
+            .frame(width: Tokens.Size.target, height: Tokens.Size.target)
+            .card(Tokens.Radius.pill, fill: palette.paper3)
+            .contentShape(Circle())
+    }
+
+    private var heading: some View {
+        VStack(spacing: Tokens.Space.s2) {
+            Text(state.title)
+                .scaledDisplay(Tokens.Text.xl, relativeTo: .title2, digits: false)
+                .foregroundStyle(palette.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if let step = state.firstStep, !step.isEmpty {
+                Text(step)
+                    .scaledFont(16, relativeTo: .callout)
+                    .foregroundStyle(palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel("First step: " + step)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, Tokens.Space.s4)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("timer.screen")
+    }
+
+    private var buttons: some View {
+        let stacked = typeSize.isAccessibilitySize
+        let row = stacked ? AnyLayout(VStackLayout(spacing: Tokens.Space.s2)) : AnyLayout(HStackLayout(spacing: Tokens.Space.s2))
+        return row {
+            Button {
+                Haptics.play(.drop)
+                actions.extend(FocusTimerState.extendStep)
+            } label: {
+                Label("25 min", systemImage: "plus")
+            }
+            .buttonStyle(GlowButtonStyle(primary: false))
+            .accessibilityLabel("Add 25 minutes")
+            .accessibilityIdentifier("timer.plus25")
+            Button {
+                Haptics.play(.done)
+                actions.done()
+            } label: {
+                Label("Done", systemImage: "checkmark")
+            }
+            .buttonStyle(GlowButtonStyle())
+            .accessibilityLabel("Done")
+            .accessibilityIdentifier("timer.done")
+        }
+    }
+}
+
+/// The dial and the digits: the only part of the timer that redraws every second.
+struct FocusClock: View {
+    let state: FocusTimerState
+    var fixedNow: Date? = nil
+    let area: BlockArea
+    var onExtend: (Int) -> Void = { _ in }
+
+    /// The minutes left he has turned the dial to, while his finger is on it.
+    @State private var turned: Double?
+    @State private var lastAngle: Double?
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .largeTitle) private var digits: CGFloat = 58
+
+    static let size: CGFloat = 264
+    private static let line: CGFloat = 14
+    static let mostMinutes = 240
+
+    var body: some View {
+        if let fixedNow {
+            face(now: fixedNow)
+        } else {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                face(now: AppClock.shifted(context.date))
+            }
+        }
+    }
+
+    private func face(now: Date) -> some View {
+        let palette = Tokens.Palette.for(scheme)
+        let left = state.remaining(at: now) / 60
+        let shown = turned ?? left
+        let end = turned == nil ? state.endsAt : now.addingTimeInterval(FocusClock.stepped(shown, from: left) * 60)
+        let over = state.isOver(at: now) && turned == nil
+        return VStack(spacing: Tokens.Space.s5) {
+            ZStack {
+                dial(minutes: shown, palette: palette)
+                    .animation(reduceMotion || turned != nil ? nil : .linear(duration: 1), value: shown)
+                VStack(spacing: 0) {
+                    Text(turned == nil ? state.clockLeft(at: now) : "\(Int(FocusClock.stepped(shown, from: left).rounded(.up)))")
+                        .font(.system(size: min(digits, 72), weight: .semibold).monospacedDigit())
+                        .tracking(-1.5)
+                        .contentTransition(reduceMotion ? .opacity : .numericText(countsDown: turned == nil))
+                        .animation(Motion.state(reduceMotion), value: turned == nil ? state.clockLeft(at: now) : "\(FocusClock.stepped(shown, from: left))")
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                        .foregroundStyle(palette.ink)
+                        .accessibilityIdentifier("timer.remaining")
+                    Text(over ? "Time is up" : (turned == nil ? "left" : "min left"))
+                        .scaledFont(16, relativeTo: .callout)
+                        .foregroundStyle(over ? Tokens.warningText(scheme) : palette.muted)
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                }
+                .frame(maxWidth: FocusClock.size * 0.62)
+            }
+            .frame(width: FocusClock.size, height: FocusClock.size)
+            // Only the ring turns: the middle is left to the page.
+            .contentShape(Circle().inset(by: FocusClock.line / 2).stroke(lineWidth: 56))
+            .highPriorityGesture(turn(left: left))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(over ? "Time is up" : "\(state.minutesLeft(at: now)) minutes left, until \(TimelineLayout.clock(state.endsAt))")
+            .accessibilityIdentifier("timer.clock")
+            // UI tests read the whole minutes left here, as before.
+            .accessibilityValue("\(state.minutesLeft(at: now))")
+            .accessibilityAdjustableAction { direction in
+                if direction == .increment { onExtend(5) }
+            }
+
+            Text(over ? "Ended \(TimelineLayout.clock(state.endsAt))" : "Ends \(TimelineLayout.clock(end))")
+                .scaledFont(15, weight: .medium, relativeTo: .subheadline, digits: true)
+                .foregroundStyle(palette.ink)
+                .contentTransition(reduceMotion ? .opacity : .numericText())
+                .animation(Motion.state(reduceMotion), value: end)
+                .padding(.horizontal, Tokens.Space.s4)
+                .padding(.vertical, Tokens.Space.s2)
+                .background(Capsule().fill(scheme == .dark ? Color.black.opacity(0.55) : Color.white.opacity(0.8)))
+                .accessibilityIdentifier("timer.until")
+        }
+    }
+
+    /// One turn is an hour. Past an hour the ring stays full and the knob goes round again.
+    private func dial(minutes: Double, palette: Tokens.Palette) -> some View {
+        let turns = minutes / 60
+        let part = turns > 1 ? turns.truncatingRemainder(dividingBy: 1) : max(turns, 0)
+        let full = turns > 1 ? 1 : part
+        let colour = area == .neutral ? palette.muted : area.fill(palette)
+        let radius = (FocusClock.size - FocusClock.line) / 2
+        return ZStack {
+            Canvas { context, size in
+                let middle = CGPoint(x: size.width / 2, y: size.height / 2)
+                for index in 0..<60 {
+                    let angle = Double(index) * .pi / 30
+                    let outer = radius - 20, inner = outer - (index % 5 == 0 ? 10 : 5)
+                    var tick = Path()
+                    tick.move(to: CGPoint(x: middle.x + inner * sin(angle), y: middle.y - inner * cos(angle)))
+                    tick.addLine(to: CGPoint(x: middle.x + outer * sin(angle), y: middle.y - outer * cos(angle)))
+                    context.stroke(tick, with: .color(palette.ink.opacity(Double(index) / 60 <= full ? 0.8 : 0.22)),
+                                   style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                }
+            }
+            Circle()
+                .inset(by: FocusClock.line / 2)
+                .stroke(palette.ink.opacity(0.12), lineWidth: FocusClock.line)
+            Circle()
+                .inset(by: FocusClock.line / 2)
+                .trim(from: 0, to: full)
+                .stroke(colour, style: StrokeStyle(lineWidth: FocusClock.line, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Circle()
+                .fill(.white)
+                .frame(width: 28, height: 28)
+                .shadow(color: .black.opacity(0.3), radius: 5, x: 0, y: 2)
+                .scaleEffect(turned == nil || reduceMotion ? 1 : 1.18)
+                .offset(y: -radius)
+                .rotationEffect(.degrees(part * 360))
+                .animation(Motion.press(reduceMotion), value: turned == nil)
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// To the next 5 minutes from what is left; the server only takes more time, never less.
+    static func stepped(_ minutes: Double, from left: Double) -> Double {
+        let whole = left.rounded(.up)
+        return whole + max(0, ((minutes - whole) / 5).rounded()) * 5
+    }
+
+    private func turn(left: Double) -> some Gesture {
+        DragGesture(minimumDistance: 3)
+            .onChanged { touch in
+                let middle = FocusClock.size / 2
+                let angle = atan2(touch.location.x - middle, middle - touch.location.y) / (2 * .pi)
+                defer { lastAngle = angle }
+                guard let lastAngle, let before = turned else {
+                    turned = left
+                    return
+                }
+                var step = angle - lastAngle
+                if step > 0.5 { step -= 1 }
+                if step < -0.5 { step += 1 }
+                let next = min(max(before + step * 60, left), Double(FocusClock.mostMinutes))
+                if FocusClock.stepped(next, from: left) != FocusClock.stepped(before, from: left) { Haptics.play(.drop) }
+                turned = next
+            }
+            .onEnded { _ in
+                let extra = turned.map { Int(FocusClock.stepped($0, from: left) - left.rounded(.up)) } ?? 0
+                lastAngle = nil
+                withAnimation(Motion.settle(reduceMotion)) { turned = nil }
+                if extra > 0 { onExtend(extra) }
+            }
+    }
+}
+

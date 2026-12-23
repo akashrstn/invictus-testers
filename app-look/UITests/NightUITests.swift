@@ -1,0 +1,221 @@
+import XCTest
+
+/// The night screen on the fixture server, opened from "Plan tomorrow" on Today (shown in fixture
+/// mode at any hour while the night lock is off). `-fixtureTomorrow` starts with tomorrow holding only
+/// its routines and a 14:00 lab, as the real server makes it a day early. A chunk picked earlier
+/// (Module A, 10:00 to 11:30) goes on the day as the screen opens.
+final class NightUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    private func launch(_ extra: [String] = []) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-fixtureServer", "-resetState"] + extra
+        app.launch()
+        return app
+    }
+
+    /// Today, then "Plan tomorrow", then waits for the night screen and its first sync.
+    private func openNight(_ app: XCUIApplication) {
+        XCTAssertTrue(app.staticTexts["screen.today"].waitForExistence(timeout: 20))
+        let entry = app.buttons["today.night"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 20))
+        TodayUITests.scrollTo(entry, in: app)
+        entry.tap()
+        XCTAssertTrue(app.staticTexts["screen.night"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["night.step.review"].waitForExistence(timeout: 10))
+    }
+
+    private func openStep(_ key: String, in app: XCUIApplication) {
+        let step = app.buttons["night.step.\(key)"]
+        XCTAssertTrue(step.waitForExistence(timeout: 10))
+        TodayUITests.scrollTo(step, in: app)
+        step.tap()
+        expectation(for: NSPredicate(format: "value == 'open'"), evaluatedWith: step)
+        waitForExpectations(timeout: 5)
+    }
+
+    private func element(_ app: XCUIApplication, prefix: String, label: String) -> XCUIElement {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", prefix, label))
+            .firstMatch
+    }
+
+    private static let planned = ["-fixtureTomorrow", "-fixturePlannerTasks"]
+
+    private func waitGone(_ element: XCUIElement, timeout: TimeInterval = 15) {
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: element)
+        waitForExpectations(timeout: timeout)
+    }
+
+    /// Taps what is waiting and checks the time it got.
+    private func place(_ id: String, says line: String, in app: XCUIApplication) {
+        let row = app.buttons[id]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        TodayUITests.scrollTo(row, in: app)
+        row.tap()
+        let toast = app.staticTexts["night.toast"]
+        expectation(for: NSPredicate(format: "label == %@", line), evaluatedWith: toast)
+        waitForExpectations(timeout: 10)
+        waitGone(row)
+    }
+
+    private func waitValue(_ element: XCUIElement, _ value: String, timeout: TimeInterval = 10) {
+        expectation(for: NSPredicate(format: "value == %@", value), evaluatedWith: element)
+        waitForExpectations(timeout: timeout)
+    }
+
+    // MARK: - Planning
+
+    /// The routines are already there: the screen still plans. Three taps fill the morning.
+    func testOneTapPlacesInTheFirstFreeTime() {
+        let app = launch(NightUITests.planned)
+        openNight(app)
+        // The earlier pick is on the day (10:00), so its row has gone.
+        waitGone(app.buttons["night.chunk.cmoda-03"])
+
+        place("night.chunk.cmodb-01", says: "Module B: lab write-up intro at 08:15", in: app)
+        place("night.chunk.guitar-02", says: "Guitar: second chord shape at 08:45", in: app)
+        place("night.task.planner-book", says: "Return the library book at 09:30", in: app)
+
+        app.buttons["night.done"].tap()
+        XCTAssertTrue(app.staticTexts["screen.today"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["screen.night"].exists)
+    }
+
+    func testUndoPutsAToDoBack() {
+        let app = launch(NightUITests.planned)
+        openNight(app)
+        waitGone(app.buttons["night.chunk.cmoda-03"])
+        place("night.task.planner-book", says: "Return the library book at 08:15", in: app)
+        app.buttons["night.toast.action"].tap()
+        XCTAssertTrue(app.buttons["night.task.planner-book"].waitForExistence(timeout: 10))
+        // It can go on again.
+        place("night.task.planner-book", says: "Return the library book at 08:15", in: app)
+    }
+
+    /// Swiped off the day, a to-do waits on the list again (a "not needed" one would be on none).
+    func testSwipingAToDoOffPutsItBack() {
+        let app = launch(NightUITests.planned)
+        openNight(app)
+        waitGone(app.buttons["night.chunk.cmoda-03"])
+        place("night.task.planner-book", says: "Return the library book at 08:15", in: app)
+        let card = TodayUITests.blockRows(in: app)
+            .matching(NSPredicate(format: "label == 'Return the library book'")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        var tries = 0
+        while !card.isHittable && tries < 6 {
+            app.swipeDown(velocity: .slow)
+            tries += 1
+        }
+        Thread.sleep(forTimeInterval: 1.0)
+        card.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: card.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)))
+        waitGone(card)
+        XCTAssertTrue(app.buttons["night.task.planner-book"].waitForExistence(timeout: 10))
+    }
+
+    /// A free slot on tomorrow opens the same sheet as on Today, with no Now line in the day.
+    func testAFreeSlotCanBeFilled() {
+        let app = launch(NightUITests.planned)
+        openNight(app)
+        let slot = app.buttons["today.free.11:30"]
+        XCTAssertTrue(slot.waitForExistence(timeout: 15), "the earlier pick ends at 11:30")
+        XCTAssertFalse(app.descendants(matching: .any)["today.now"].exists)
+        TodayUITests.scrollTo(slot, in: app)
+        slot.tap()
+        XCTAssertTrue(app.staticTexts["screen.fill"].waitForExistence(timeout: 10))
+        let chunk = app.buttons["fill.chunk.cmodb-01"]
+        XCTAssertTrue(chunk.waitForExistence(timeout: 5))
+        TodayUITests.scrollTo(chunk, in: app)
+        chunk.tap()
+        XCTAssertTrue(app.buttons["today.free.12:00"].waitForExistence(timeout: 10))
+        waitGone(app.buttons["night.chunk.cmodb-01"])
+    }
+
+    func testTheClockPicksAnotherTime() {
+        let app = launch(NightUITests.planned)
+        openNight(app)
+        waitGone(app.buttons["night.chunk.cmoda-03"])
+        let clock = app.buttons["night.chunk.cmodb-01.time"]
+        XCTAssertTrue(clock.waitForExistence(timeout: 10))
+        TodayUITests.scrollTo(clock, in: app)
+        clock.tap()
+        XCTAssertTrue(app.staticTexts["screen.place"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["place.at.08:15"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["place.confirm"].isEnabled)
+        app.buttons["place.at.11:30"].tap()
+        waitGone(app.staticTexts["screen.place"])
+        waitGone(app.buttons["night.chunk.cmodb-01"])
+        XCTAssertTrue(app.staticTexts["screen.night"].exists)
+    }
+
+    // MARK: - Folded under it
+
+    func testReviewCarriesOverWhatIsLeft() {
+        let app = launch(["-fixtureTomorrow"])
+        openNight(app)
+        XCTAssertEqual(app.buttons["night.step.review"].value as? String, "closed", "planning comes first")
+        openStep("review", in: app)
+        XCTAssertTrue(element(app, prefix: "night.review.done.", label: "Porridge").waitForExistence(timeout: 10))
+        let left = element(app, prefix: "night.review.left.", label: "Module A: read chapter 2")
+        XCTAssertTrue(left.exists)
+        let carry = app.buttons["Carry over: Module A: read chapter 2"]
+        TodayUITests.scrollTo(carry, in: app)
+        carry.tap()
+        waitGone(carry)
+    }
+
+    func testGymSplit() {
+        let app = launch()
+        openNight(app)
+        openStep("extras", in: app)
+        let upper = app.buttons["night.gym.upper-a"]
+        let lower = app.buttons["night.gym.lower-a"]
+        XCTAssertTrue(upper.waitForExistence(timeout: 10))
+        TodayUITests.scrollTo(upper, in: app)
+        upper.tap()
+        waitValue(upper, "picked")
+        TodayUITests.scrollTo(lower, in: app)
+        lower.tap()
+        waitValue(lower, "picked")
+        waitValue(upper, "not picked")
+    }
+
+    /// N6 and N8 task 4: the review inbox at the top of the inbox step. A draft is approved, a
+    /// next step with no area is binned, and each leaves the list once the server has it.
+    func testReviewInboxApproveAndBin() {
+        let app = launch()
+        openNight(app)
+        openStep("inbox", in: app)
+
+        let draft = app.descendants(matching: .any)["night.review.item.draft-cmoda-04"]
+        XCTAssertTrue(draft.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["night.review.item.rvc-cap-seed-1"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["night.review.sorted.cap-seed-2"].exists)
+        // N7: a summarised link shows its summary, folded until opened.
+        let summary = app.descendants(matching: .any)["night.review.rvc-cap-seed-3.summary"]
+        TodayUITests.scrollTo(summary, in: app)
+        XCTAssertTrue(summary.exists)
+        XCTAssertFalse(app.staticTexts["5. Practise five minutes a day."].exists, "folded")
+        let toggle = app.buttons["night.review.rvc-cap-seed-3.summary.toggle"]
+        TodayUITests.scrollTo(toggle, in: app)
+        toggle.tap()
+        XCTAssertTrue(app.staticTexts["5. Practise five minutes a day."].waitForExistence(timeout: 5))
+
+        let approve = app.buttons["night.review.draft-cmoda-04.approve"]
+        TodayUITests.scrollTo(approve, in: app)
+        approve.tap()
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: draft)
+        waitForExpectations(timeout: 15)
+
+        let loft = app.descendants(matching: .any)["night.review.item.rv-seed-ns"]
+        let bin = app.buttons["night.review.rv-seed-ns.bin"]
+        XCTAssertTrue(bin.waitForExistence(timeout: 5))
+        TodayUITests.scrollTo(bin, in: app)
+        bin.tap()
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: loft)
+        waitForExpectations(timeout: 15)
+    }
+}

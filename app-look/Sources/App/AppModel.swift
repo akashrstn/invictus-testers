@@ -1,0 +1,322 @@
+import Foundation
+import Observation
+import SwiftData
+import SwiftUI
+import UIKit
+
+/// What the whole app shares: the store, the token, and the sync engine once paired.
+/// The engine is made for one server address, so pairing makes a new one.
+@MainActor
+@Observable
+final class AppModel {
+    let container: ModelContainer
+    let options: LaunchOptions
+    let tokens: TokenStore
+    /// When the app's signature runs out; nil if it cannot be read.
+    let signatureClock: SignatureClock?
+
+    private(set) var engine: SyncEngine? = nil
+    /// The server this phone pairs with, as saved; kept after unpairing so only a code is needed.
+    private(set) var serverAddress: String? = nil
+
+    /// The focus timer, one at a time; kept across launches.
+    let focus: FocusTimerController
+
+    /// The Gym tab's data and the session being logged (N10).
+    let gym: GymStore
+    /// The Money tab's cached totals (N14). Fixture mode and unit tests keep nothing on disk.
+    let money: MoneyStore
+    /// The goals' cached minutes (the You page). Fixture mode and unit tests keep nothing on disk.
+    let goals: GoalsStore
+    /// Routine notes and the steps ticked on this phone (N11).
+    let routines: RoutinesStore
+    /// The meal plan, swaps, Ate it and What should I eat (N12).
+    let meals: MealsStore
+    /// The Sunday week screen's state (N9).
+    let week: WeekStore
+    /// Capture from the +, the share sheet and the capture intent, and the undo toast (N6).
+    let capture: CaptureCenter
+
+    /// "Lunch moved to 14:00" with Undo, at the foot of the screen.
+    let undo: UndoCenter
+
+    /// The 22:00 lock holds the screen (night or week screen): a block push lands there and
+    /// does not start a timer. Set by LockGate.
+    var lockHoldsScreen = false
+
+    /// The bedtime notification was tapped: Today opens Plan tomorrow and puts this back to false.
+    var planTomorrowRequested = false
+
+    /// Not while the lock holds the screen: it shows Plan tomorrow itself, and a request left waiting
+    /// would open it again afterwards.
+    func requestPlanTomorrow() {
+        if !lockHoldsScreen { planTomorrowRequested = true }
+    }
+
+    @ObservationIgnored private var isActive = false
+    /// Local notifications; nil in fixture mode and when hosting unit tests (no permission prompt there).
+    private let notifications: NotificationScheduler?
+
+    init(container: ModelContainer, options: LaunchOptions, tokens: TokenStore,
+         signatureClock: SignatureClock? = SignatureClock.forBundle(.main)) {
+        self.container = container
+        self.options = options
+        self.tokens = tokens
+        self.signatureClock = signatureClock
+        self.notifications = (options.fixtureServer || options.isUnitTestHost)
+            ? nil : NotificationScheduler(center: SystemNotificationCenter())
+        // No Live Activity or notification in fixture mode or unit tests; nothing kept in unit tests.
+        self.focus = FocusTimerController(defaults: options.isUnitTestHost ? nil : UserDefaults.standard,
+                                          systemFeatures: !(options.fixtureServer || options.isUnitTestHost))
+        // Unit tests and fixture runs keep their captures in a folder of their own, emptied at
+        // launch, so a test never sends what another left behind.
+        if options.isUnitTestHost || options.fixtureServer {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("FixtureCaptures", isDirectory: true)
+            if options.resetState || options.isUnitTestHost { try? FileManager.default.removeItem(at: folder) }
+            self.capture = CaptureCenter(outbox: CaptureOutbox(folder: folder))
+        } else {
+            self.capture = CaptureCenter()
+        }
+
+        self.money = MoneyStore(cacheURL: (options.fixtureServer || options.isUnitTestHost) ? nil : MoneyStore.defaultCacheURL)
+        self.goals = GoalsStore(cacheURL: (options.fixtureServer || options.isUnitTestHost) ? nil : GoalsStore.defaultCacheURL)
+        self.routines = RoutinesStore(container: container)
+        self.meals = MealsStore(container: container)
+        self.week = WeekStore(container: container)
+        // On fixtures it stays longer: a UI test on a slow simulator needs the time to press Undo.
+        self.undo = UndoCenter(lasts: options.fixtureServer ? .seconds(20) : .seconds(6))
+
+        self.gym = GymStore(container: container)
+
+        let context = container.mainContext
+        let state = try? SyncState.current(in: context)
+        if options.fixtureServer && !options.unpaired {
+            // Fixture mode is paired from the start; its tokens live only as long as the process.
+            let fixture = FixtureServer.shared
+            if options.fixtureOffline { fixture.goOfflineAfterFirstSync() }
+            tokens.save(fixture.issueToken())
+            if state?.serverURL != fixture.baseURL.absoluteString { state?.marker = 0 }
+            state?.serverURL = fixture.baseURL.absoluteString
+            if state?.deviceId == nil { state?.deviceId = "fixture-device" }
+        }
+        try? context.save()
+        serverAddress = state?.serverURL
+
+        if tokens.token != nil, let text = serverAddress, let url = URL(string: text) {
+            startEngine(url)
+        }
+    }
+
+    /// Paired, and the server has not turned the token away.
+    var isPaired: Bool {
+        guard let engine else { return false }
+        return !engine.needsPairing
+    }
+
+    var lastSyncedAt: Date? { engine?.lastSyncedAt }
+
+    // MARK: - Pairing
+
+    /// Fixture mode always talks to the fixture server, whatever was typed.
+    func endpoint(for address: String) -> URL? {
+        options.fixtureServer ? FixtureServer.shared.baseURL : ServerAddress.url(from: address)
+    }
+
+    /// POST pair/request: the server pushes a new code to the phone.
+    func requestCode(address: String) async throws {
+        guard let url = endpoint(for: address) else { throw PairingFailure.badAddress }
+        let api = APIClient(baseURL: url, session: makeSession(), token: { nil })
+        try await api.requestCode()
+    }
+
+    /// POST pair; on success the token goes to the Keychain, the address and device id to
+    /// SyncState, and a new engine starts syncing.
+    func pair(address: String, code: String) async throws {
+        guard let url = endpoint(for: address) else { throw PairingFailure.badAddress }
+        let api = APIClient(baseURL: url, session: makeSession(), token: { nil })
+        let answer = try await api.pair(code: code, deviceName: UIDevice.current.name)
+        tokens.save(answer.token)
+
+        let context = container.mainContext
+        let state = try SyncState.current(in: context)
+        // Another server: start from nothing.
+        if state.serverURL != url.absoluteString { state.marker = 0 }
+        state.serverURL = url.absoluteString
+        state.deviceId = answer.deviceId
+        try context.save()
+        startEngine(url)
+    }
+
+    /// Forgets the token. The cache and the address stay.
+    func unpair() {
+        stopEngine()
+        tokens.clear()
+        money.set(nil)
+        goals.set(nil)
+        let context = container.mainContext
+        if let state = try? SyncState.current(in: context) {
+            state.deviceId = nil
+            try? context.save()
+        }
+    }
+
+    // MARK: - Triggers
+
+    func scenePhaseChanged(_ phase: ScenePhase) {
+        isActive = (phase == .active)
+        if isActive {
+            engine?.sceneBecameActive()
+            // The share sheet or the capture intent may have left captures in the outbox.
+            Task { await capture.drain() }
+        } else {
+            engine?.sceneBecameInactive()
+        }
+    }
+
+    /// Pull to refresh: a full sync, so the cache matches the server exactly.
+    func refresh() async {
+        await engine?.syncNow(force: true, full: true)
+    }
+
+    /// Start or Open timer on a block, and the "Start timer" button on its notification: marks a
+    /// planned block started, then shows the focus timer for it (start_timer is queued once).
+    func startTimer(blockId: String) {
+        if lockHoldsScreen { return }
+        guard let block = (try? container.mainContext.fetch(FetchDescriptor<Block>()))?
+            .first(where: { $0.id == blockId }) else { return }
+        if block.state == Block.statePlanned {
+            focus.actions?.start(blockId)
+            Haptics.play(.start)
+        }
+        focus.start(block: block)
+    }
+
+    /// Sets a day's times (nil: back to the usual one). The server then moves what it should, and
+    /// the sync that follows brings it. With a `line` it says so, with Undo.
+    func setDayTimes(_ changes: [ActionDraft.DayTimeField: String?], day: String, line: String? = nil) {
+        guard let engine else { return }
+        let row = (try? container.mainContext.fetch(FetchDescriptor<DaySetting>()))?.first { $0.day == day }
+        var fresh: [ActionDraft.DayTimeField: String?] = [:]
+        var before: [ActionDraft.DayTimeField: String?] = [:]
+        for (field, time) in changes {
+            let was = field == .wake ? row?.wakeTime : row?.sleepTime
+            if was == time { continue }
+            fresh.updateValue(time, forKey: field)
+            before.updateValue(was, forKey: field)
+        }
+        if fresh.isEmpty { return }
+        if let wake = fresh[.wake] {
+            // Up already and only now setting a later time: the day stays open, on the phone at once.
+            let setting = (try? container.mainContext.fetch(FetchDescriptor<Setting>()))?
+                .first { $0.key == OpenDay.settingKey }?.value
+            if DayTimes.wouldClose(day, before: row?.wakeTime, after: wake, setting: setting, now: AppClock.now()) {
+                _ = engine.enqueueOnly(.setSetting(key: OpenDay.settingKey, value: day))
+            }
+        }
+        engine.perform(.setDayTimes(fresh, day: day))
+        // Offline too: the bedtime notification must not wait for a sync.
+        refreshSchedule()
+        guard let line else { return }
+        undo.show(line) { [weak self] in
+            self?.engine?.perform(.setDayTimes(before, day: day))
+            self?.refreshSchedule()
+        }
+    }
+
+    /// After every successful sync: the pending notifications are rebuilt from the cached blocks
+    /// (and the focus timer's end notification put back).
+    private func syncFinished() {
+        // Online again: an image waiting in the outbox can go now.
+        if capture.waiting > 0 { Task { await capture.drain() } }
+        refreshSchedule()
+    }
+
+    private func refreshSchedule() {
+        let blocks = (try? container.mainContext.fetch(FetchDescriptor<Block>())) ?? []
+        // Most syncs (one after every tap) change nothing the notifications or the widget show.
+        let night = engine?.night ?? .empty
+        let dayTimes = DayTimes(rows: (try? container.mainContext.fetch(FetchDescriptor<DaySetting>())) ?? [],
+                                settings: (try? container.mainContext.fetch(FetchDescriptor<Setting>())) ?? [])
+        let signature = AppModel.scheduleSignature(blocks: blocks, specialDates: night.specialDates, now: Date(),
+                                                   dayTimes: dayTimes)
+        if signature == lastScheduleSignature { return }
+        lastScheduleSignature = signature
+        if let notifications {
+            notifications.schedule(blocks: blocks, now: Date(), specialDates: night.specialDates,
+                                   dayTimes: dayTimes)
+            focus.rescheduleEnd()
+        }
+        // The home screen widget's current and next block (not when hosting unit tests).
+        if !options.isUnitTestHost {
+            WidgetSync.write(blocks: blocks, now: Date())
+        }
+    }
+
+    /// What the notifications and the widget are built from: each block's id, day, times, state,
+    /// title and first step, the special dates, the bedtime reminders, and today's day key (so a
+    /// new day rebuilds them).
+    @ObservationIgnored private var lastScheduleSignature: String?
+
+    static func scheduleSignature(blocks: [Block], specialDates: [SpecialDate], now: Date,
+                                  dayTimes: DayTimes = DayTimes()) -> String {
+        var parts = [DayKey.key(for: now)]
+        for b in blocks.sorted(by: { $0.id < $1.id }) {
+            parts.append([b.id, b.day, b.startAt, b.endAt, b.state, b.title, b.firstStep ?? ""].joined(separator: "\u{1F}"))
+        }
+        for d in specialDates { parts.append("special\u{1F}\(d.date)\u{1F}\(d.title)") }
+        for n in dayTimes.nudges(after: now) { parts.append("bed\u{1F}\(n.day)\u{1F}\(ISOTime.string(from: n.at))") }
+        return parts.joined(separator: "\u{1E}")
+    }
+
+    // MARK: - Engine
+
+    private func makeSession() -> URLSession {
+        options.fixtureServer ? FixtureServer.session() : URLSession.shared
+    }
+
+    private func startEngine(_ url: URL) {
+        stopEngine()
+        let store = tokens
+        let api = APIClient(baseURL: url, session: makeSession(), token: { store.token })
+        let made = SyncEngine(container: container, api: api)
+        made.onSynced = { [weak self] in self?.syncFinished() }
+        made.queue.onApplied = { [weak self] action, result in
+            self?.capture.actionApplied(type: action.type, result: result)
+        }
+        made.queue.onRefused = { [weak self] in self?.undo.clear() }
+        capture.engine = made
+        engine = made
+        focus.actions = BlockActions(engine: made)
+        let gymStore = gym
+        made.onGym = { payload in gymStore.serverUpdate(payload) }
+        gym.perform = { [weak made] draft in made?.perform(draft) }
+        money.fetch = { try await api.money() }
+        goals.fetch = { try await api.goals() }
+        let routineStore = routines
+        made.onRoutines = { payload in routineStore.serverUpdate(payload) }
+        routines.perform = { [weak made] draft in made?.perform(draft) }
+        let mealStore = meals
+        made.onMeals = { payload in mealStore.serverUpdate(payload) }
+        meals.perform = { [weak made] draft in made?.perform(draft) }
+        let weekStore = week
+        made.onWeek = { payload in weekStore.serverUpdate(payload) }
+        week.perform = { [weak made] draft in made?.perform(draft) }
+        serverAddress = url.absoluteString
+        made.startNetworkMonitor()
+        if isActive { made.sceneBecameActive() }
+    }
+
+    private func stopEngine() {
+        capture.engine = nil
+        engine?.sceneBecameInactive()
+        engine?.stopNetworkMonitor()
+        engine = nil
+        focus.actions = nil
+        gym.perform = nil
+        money.fetch = nil
+        goals.fetch = nil
+        routines.perform = nil
+        meals.perform = nil
+        week.perform = nil
+    }
+}

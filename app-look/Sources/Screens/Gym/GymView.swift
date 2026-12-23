@@ -1,0 +1,370 @@
+import SwiftUI
+
+/// Where the Gym tab is: the split, one exercise, or logging a set of it.
+enum GymRoute: Equatable {
+    case split
+    case exercise(slot: String)
+    case log(slot: String, setNo: Int)
+
+    /// The exercise open, also while a set of it is being logged.
+    var slotKey: String? {
+        switch self {
+        case .split: return nil
+        case .exercise(let slot): return slot
+        case .log(let slot, _): return slot
+        }
+    }
+
+    var setNo: Int? {
+        if case .log(_, let setNo) = self { return setNo }
+        return nil
+    }
+}
+
+/// The day's accent (design.md pick 12): one bright colour per split, text on it near-black.
+enum GymAccent {
+    static func color(for split: String, index: Int = 0) -> Color {
+        let name = split.lowercased()
+        if name.contains("push") { return Tokens.Gym.push }
+        if name.contains("pull") { return Tokens.Gym.pull }
+        if name.contains("leg") { return Tokens.Gym.legs }
+        if name.contains("arm") || name.contains("core") { return Tokens.Gym.armsCore }
+        let cycle = [Tokens.Gym.push, Tokens.Gym.pull, Tokens.Gym.legs, Tokens.Gym.armsCore]
+        return cycle[abs(index) % cycle.count]
+    }
+}
+
+/// The Gym tab (N10, pick 12A): the split days across the top, the next exercise leading in the
+/// day's accent, then the split grouped by muscle group. Always dark. Works offline from the cache.
+struct GymView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(TabBarState.self) private var tabBar
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var picked: String?
+    @State private var route: GymRoute = .split
+
+    var body: some View {
+        let gym = model.gym
+        ZStack {
+            Tokens.Palette.dark.paper.ignoresSafeArea()
+            if let split = currentSplit(gym) {
+                let slot = split.slots.first { $0.key == route.slotKey }
+                // The screens lie on each other: opening one slides it over the last, going back
+                // slides it off again, and the one below keeps its place in the list.
+                GymSplitScreen(split: split, splits: gym.payload.splits, picked: $picked, route: animated)
+                    .covered(slot != nil)
+                if let slot {
+                    GymExerciseScreen(split: split, slot: slot, route: animated)
+                        .pushedScreen(paper: Tokens.Palette.dark.paper, isTop: route.setNo == nil) { route = .split }
+                        .covered(route.setNo != nil)
+                        .id(slot.key)
+                        .transition(slide)
+                        .zIndex(1)
+                }
+                if let slot, let setNo = route.setNo {
+                    GymLogSetScreen(split: split, slot: slot, setNo: setNo, route: animated)
+                        .pushedScreen(paper: Tokens.Palette.dark.paper, isTop: true) { route = .exercise(slot: slot.key) }
+                        .transition(slide)
+                        .zIndex(2)
+                }
+            } else {
+                GymEmptyScreen()
+            }
+        }
+        .environment(\.colorScheme, .dark)
+        // The splits changed under an open exercise that is no longer among them.
+        .onChange(of: isRouteLost(gym)) { _, lost in
+            if lost { route = .split }
+        }
+        .onChange(of: route) { _, now in
+            // The tab bar hides inside an exercise; the + stays (design.md, N10 picks).
+            withAnimation(Motion.state(reduceMotion)) { tabBar.isHidden = now != .split }
+        }
+    }
+
+    private var slide: AnyTransition { reduceMotion ? .opacity : .move(edge: .trailing) }
+
+    /// The route as the buttons set it. The swipe back sets `route` itself, on its own spring.
+    private var animated: Binding<GymRoute> {
+        Binding(get: { route }, set: { next in
+            withAnimation(Motion.state(reduceMotion)) { route = next }
+        })
+    }
+
+    private func isRouteLost(_ gym: GymStore) -> Bool {
+        guard let key = route.slotKey else { return false }
+        return !(currentSplit(gym)?.slots.contains { $0.key == key } ?? false)
+    }
+
+    private func currentSplit(_ gym: GymStore) -> GymSplit? {
+        let name = picked ?? gym.defaultSplit
+        return gym.payload.split(named: name) ?? gym.payload.splits.first
+    }
+}
+
+/// No splits yet: before the first sync, or a server without the gym update.
+private struct GymEmptyScreen: View {
+    var body: some View {
+        let palette = Tokens.Palette.dark
+        VStack(alignment: .leading, spacing: Tokens.Space.s4) {
+            Text("Gym")
+                .font(.display(Tokens.Text.xxxl))
+                .foregroundStyle(palette.ink)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("screen.gym")
+            Spacer()
+            VStack(spacing: Tokens.Space.s3) {
+                Image(systemName: "dumbbell")
+                    .font(.system(size: 40, weight: .semibold))
+                    .foregroundStyle(palette.muted)
+                    .accessibilityHidden(true)
+                Text("Your splits arrive with the next sync")
+                    .font(.system(size: Tokens.Text.md))
+                    .foregroundStyle(palette.muted)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity)
+            Spacer()
+            Spacer()
+        }
+        .padding(Tokens.Space.s4)
+        .padding(.top, Tokens.Space.s5)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+/// Pick 12A: next exercise leads, the rest grouped by muscle group.
+struct GymSplitScreen: View {
+    @Environment(AppModel.self) private var model
+    let split: GymSplit
+    let splits: [GymSplit]
+    @Binding var picked: String?
+    @Binding var route: GymRoute
+
+    var body: some View {
+        let gym = model.gym
+        let palette = Tokens.Palette.dark
+        let accent = GymAccent.color(for: split.name, index: splits.firstIndex(of: split) ?? 0)
+        let done = gym.doneCount(split)
+        let total = split.slots.count
+        let running = gym.session.map { $0.isRunning && $0.split == split.name } ?? false
+        ScreenScroll {
+            VStack(alignment: .leading, spacing: Tokens.Space.s3) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(split.name)
+                        .font(.display(Tokens.Text.xxl))
+                        .foregroundStyle(palette.ink)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("screen.gym")
+                    Spacer()
+                    Text("\(done) of \(total) done")
+                        .font(.display(Tokens.Text.sm, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(palette.muted)
+                        .accessibilityIdentifier("gym.progress")
+                }
+
+                GymDayStrip(splits: splits, current: split.name) { name in
+                    picked = name
+                }
+
+                if let next = gym.nextSlot(split) {
+                    GymNextCard(split: split, group: next.group, slot: next.slot, accent: accent) {
+                        route = .exercise(slot: next.slot.key)
+                    }
+                } else if total > 0 {
+                    Text(running ? "Every exercise is done. Finish when you are ready." : "Every exercise is done today.")
+                        .font(.system(size: Tokens.Text.md, weight: .semibold))
+                        .foregroundStyle(palette.ink)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(Tokens.Space.s4)
+                        .background(RoundedRectangle(cornerRadius: Tokens.Radius.card).fill(palette.paper3))
+                }
+
+                ForEach(split.groups) { group in
+                    GymGroupSection(split: split, group: group, accent: accent) { slot in
+                        route = .exercise(slot: slot.key)
+                    }
+                }
+
+                if running {
+                    Button("Finish session") { gym.end() }
+                        .buttonStyle(PillButtonStyle(primary: false))
+                        .accessibilityIdentifier("gym.finish")
+                        .padding(.top, Tokens.Space.s3)
+                }
+            }
+            .padding(.horizontal, Tokens.Space.s4)
+            .padding(.top, Tokens.Space.s5)
+            // Room for the floating tab bar and the + over the end of the list.
+            .padding(.bottom, Tokens.Size.tabbar + Tokens.Space.s7 * 2)
+        }
+    }
+}
+
+/// The four split days across the top, one coloured dot each; the current one stands out.
+struct GymDayStrip: View {
+    let splits: [GymSplit]
+    let current: String
+    let pick: (String) -> Void
+
+    var body: some View {
+        let palette = Tokens.Palette.dark
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Tokens.Space.s1) {
+                ForEach(Array(splits.enumerated()), id: \.element.id) { index, split in
+                    let on = split.name == current
+                    let accent = GymAccent.color(for: split.name, index: index)
+                    Button {
+                        pick(split.name)
+                    } label: {
+                        HStack(spacing: Tokens.Space.s1) {
+                            Circle().fill(accent).frame(width: 10, height: 10)
+                            Text(split.name)
+                                .font(.system(size: Tokens.Text.sm, weight: .semibold))
+                                .foregroundStyle(on ? Tokens.Gym.on : palette.ink)
+                        }
+                        .padding(.horizontal, Tokens.Space.s3)
+                        .frame(minHeight: Tokens.Size.target)
+                        .background(Capsule().fill(on ? accent : palette.ink.opacity(Tokens.Alpha.wash)))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("gym.split.\(split.name)")
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+        }
+    }
+}
+
+/// The next exercise: one block in the day's accent with the weight, sets and Start.
+struct GymNextCard: View {
+    @Environment(AppModel.self) private var model
+    let split: GymSplit
+    let group: GymGroup
+    let slot: GymSlot
+    let accent: Color
+    let start: () -> Void
+
+    var body: some View {
+        let gym = model.gym
+        let name = gym.chosen(slot)
+        let ex = gym.exercise(name)
+        VStack(alignment: .leading, spacing: Tokens.Space.s1) {
+            Text("Next, \(group.name.lowercased())")
+                .font(.system(size: Tokens.Text.sm, weight: .semibold))
+            Text(name)
+                .font(.display(Tokens.Text.xl))
+                .lineLimit(2)
+                .accessibilityIdentifier("gym.next.name")
+            if let warmup = GymFormat.warmup(ex.warmup, unit: ex.unit) {
+                Text(warmup)
+                    .font(.system(size: Tokens.Text.sm))
+                    .accessibilityIdentifier("gym.next.warmup")
+            }
+            HStack(alignment: .center, spacing: Tokens.Space.s3) {
+                Text(GymFormat.weight(ex.weight, unit: ex.unit) ?? "No weight")
+                    .font(.display(ex.weight == nil ? Tokens.Text.xl : Tokens.Text.xxxl))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                Text(slot.setsReps)
+                    .font(.display(Tokens.Text.lg))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button(action: start) {
+                    Text("Start")
+                        .font(.system(size: Tokens.Text.md, weight: .semibold))
+                        .foregroundStyle(Color.white)
+                        .padding(.horizontal, Tokens.Space.s5)
+                        .frame(minHeight: Tokens.Size.target)
+                        .background(Capsule().fill(Tokens.Gym.on))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("gym.next.start")
+            }
+            .padding(.top, Tokens.Space.s1)
+        }
+        .foregroundStyle(Tokens.Gym.on)
+        .padding(.horizontal, Tokens.Space.s4)
+        .padding(.top, Tokens.Space.s3)
+        .padding(.bottom, Tokens.Space.s4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Tokens.Radius.card).fill(accent))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("gym.next")
+    }
+}
+
+/// One muscle group: its name in the accent with a count, then one row per slot.
+struct GymGroupSection: View {
+    @Environment(AppModel.self) private var model
+    let split: GymSplit
+    let group: GymGroup
+    let accent: Color
+    let open: (GymSlot) -> Void
+
+    var body: some View {
+        let gym = model.gym
+        let palette = Tokens.Palette.dark
+        let done = group.slots.filter { gym.isDone($0, split: split.name) }.count
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(group.name)
+                    .font(.display(Tokens.Text.sm, weight: .bold))
+                    .foregroundStyle(accent)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Text("\(done) of \(group.slots.count)")
+                    .font(.system(size: Tokens.Text.xs))
+                    .monospacedDigit()
+                    .foregroundStyle(palette.muted)
+            }
+            .padding(.top, Tokens.Space.s3)
+            .padding(.bottom, Tokens.Space.s1)
+            ForEach(group.slots) { slot in
+                let name = gym.chosen(slot)
+                let ex = gym.exercise(name)
+                let isDone = gym.isDone(slot, split: split.name)
+                // A done row shows what was lifted, not the plan.
+                let lifted = isDone ? GymFormat.lifted(gym.loggedSets(name, split: split.name)) : nil
+                Button {
+                    open(slot)
+                } label: {
+                    HStack(spacing: Tokens.Space.s2) {
+                        if isDone {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(palette.muted)
+                                .accessibilityHidden(true)
+                        }
+                        Text(slot.isPickOne ? "\(name) (or \(slot.options.filter { $0 != name }.joined(separator: ", ")))" : name)
+                            .font(.system(size: Tokens.Text.md, weight: .semibold))
+                            .strikethrough(isDone)
+                            .foregroundStyle(isDone ? palette.muted : palette.ink)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(lifted?.setsReps ?? (slot.given ? slot.setsReps : "?"))
+                            .font(.display(Tokens.Text.sm, weight: .bold))
+                            .monospacedDigit()
+                            .foregroundStyle(palette.muted)
+                            .frame(width: 52, alignment: .trailing)
+                        Text(GymFormat.weight(lifted != nil ? lifted?.weight : ex.weight, unit: ex.unit) ?? "–")
+                            .font(.display(Tokens.Text.sm, weight: .bold))
+                            .monospacedDigit()
+                            .foregroundStyle(isDone ? palette.muted : palette.ink)
+                            .frame(width: 64, alignment: .trailing)
+                    }
+                    .frame(minHeight: Tokens.Size.target)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("gym.row.\(name)")
+                .accessibilityValue(isDone ? "done" : "")
+                if slot != group.slots.last {
+                    Rectangle().fill(palette.ink.opacity(Tokens.Alpha.rule)).frame(height: 1)
+                }
+            }
+        }
+    }
+}

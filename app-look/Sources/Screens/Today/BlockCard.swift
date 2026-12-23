@@ -1,0 +1,265 @@
+import SwiftUI
+
+extension BlockArea {
+    /// The block's fill: its area colour, or the neutral paper for fixed blocks.
+    func fill(_ palette: Tokens.Palette) -> Color {
+        switch self {
+        case .education: return Tokens.Area.education
+        case .faith: return Tokens.Area.faith
+        case .interests: return Tokens.Area.interests
+        case .free: return Tokens.Area.free
+        case .neutral: return palette.neutral
+        }
+    }
+
+    /// Text on the fill.
+    func ink(_ palette: Tokens.Palette) -> Color {
+        switch self {
+        case .education: return Tokens.Area.onEducation
+        case .faith: return Tokens.Area.onFaith
+        case .interests: return Tokens.Area.onInterests
+        case .free: return Tokens.Area.onFree
+        case .neutral: return palette.ink
+        }
+    }
+}
+
+/// What the buttons on an opened block do. Each closure is given the block's id.
+struct BlockCardActions {
+    var start: (String) -> Void = { _ in }
+    var done: (String) -> Void = { _ in }
+    var undo: (String) -> Void = { _ in }
+    var openTimer: (String) -> Void = { _ in }
+    /// A block with steps (a routine, a task, a meal's recipe, a study card) opens to them.
+    var openRoutine: (String) -> Void = { _ in }
+}
+
+/// One block in the agenda: a row with its icon on a tile in the area colour, the whole title (it
+/// wraps, never cut), what it is and how long, and its start and end on the right. Tapping opens it
+/// in place, with its first step, Steps, Start and Done. A missed block has a red outline, never a fill.
+struct BlockCard: View {
+    enum Role {
+        case plain, firstOpen, current
+    }
+
+    let block: Block
+    let height: CGFloat
+    let role: Role
+    let expanded: Bool
+    let now: Date
+    /// Start is the screen's primary button only when no block is current.
+    var startIsPrimary = true
+    /// The block has steps to tick (RoutinesPayload.hasSteps): it shows Steps.
+    var hasSteps = false
+    var actions = BlockCardActions()
+    var onToggle: () -> Void = {}
+
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.rowCorners) private var corners
+    @Environment(\.landingStart) private var landing
+    @ScaledMetric(relativeTo: .body) private var tile: CGFloat = 38
+
+    private var palette: Tokens.Palette { Tokens.Palette.for(scheme) }
+
+    /// What kind of block it is, or the module it is for.
+    private var kindText: String {
+        if let code = TimelineLayout.splitModuleCode(block.title).code { return code }
+        switch block.linkType {
+        case "recipe": return "Meal"
+        case "routine": return "Routine"
+        case "split": return "Gym"
+        default: break
+        }
+        switch block.kind {
+        case "study": return "Study"
+        case "health": return "Health"
+        case "free": return "Free"
+        case "fixed": return "Fixed"
+        default: return "Life"
+        }
+    }
+
+    private var titleWords: String { TimelineLayout.splitModuleCode(block.title).rest }
+    private var isDone: Bool { block.state == Block.stateDone }
+    private var undoTitle: String { isDone ? "Not done" : "Needed after all" }
+    /// Its time has gone and he never started it.
+    private var isMissed: Bool {
+        guard block.state == Block.statePlanned, block.kind != "fixed", let end = block.end else { return false }
+        return end <= now
+    }
+
+    var body: some View {
+        let shape = expanded ? RowCorners().shape : corners.shape
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                if !CardTouch.ignoresTaps { onToggle() }
+            } label: {
+                header
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, Tokens.Space.s3)
+                    .frame(maxWidth: .infinity, minHeight: max(68, height), alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("block.\(block.id)")
+            .accessibilityLabel(block.title)
+            .accessibilityValue(BlockCard.stateText(block.state))
+            .accessibilityHint(timeText.map { "\($0). " } ?? "")
+            .modifier(SwipesAsActions())
+
+            if expanded {
+                details
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 14)
+                    .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: height, alignment: .topLeading)
+        .background(shape.fill(palette.paper3))
+        .overlay {
+            shape.strokeBorder(isMissed ? Tokens.missedLine(scheme) : palette.ink.opacity(scheme == .dark ? 0.055 : 0.035),
+                               lineWidth: isMissed ? 1.5 : 1)
+                .allowsHitTesting(false)
+        }
+        .animation(Motion.state(reduceMotion), value: expanded)
+    }
+
+    /// "08:00 to 09:30", read by VoiceOver with the block.
+    private var timeText: String? {
+        guard let start = block.start, let end = block.end else { return nil }
+        return "\(TimelineLayout.clock(start)) to \(TimelineLayout.clock(end))" + (expanded ? ", tap to close" : ", tap to open")
+    }
+
+    /// "done", "not needed", "started" or "planned": what VoiceOver and the UI tests read.
+    static func stateText(_ state: String) -> String {
+        switch state {
+        case Block.stateDone: return "done"
+        case Block.stateNotNeeded: return "not needed"
+        case Block.stateStarted: return "started"
+        default: return "planned"
+        }
+    }
+
+    private var header: some View {
+        let stacked = typeSize.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: Tokens.Space.s2))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: Tokens.Space.s3))
+        return layout {
+            AreaTile(symbol: isDone ? "checkmark" : block.symbol, area: block.area, quiet: block.isFinished, size: min(tile, 60))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(titleWords)
+                    .strikethrough(isDone, color: palette.muted)
+                    .scaledFont(Tokens.Text.md, weight: .medium)
+                    .foregroundStyle(block.isFinished ? palette.muted : palette.ink)
+                Text(underTitle)
+                    .scaledFont(Tokens.Text.sm, relativeTo: .subheadline, digits: true)
+                    .foregroundStyle(palette.muted)
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            if !stacked { Spacer(minLength: 0) }
+            times(stacked: stacked)
+        }
+    }
+
+    private var underTitle: String {
+        if role == .current, let item { return "\(kindText) · \(TimelineLayout.minutesLeft(item, now: now)) min left" }
+        return block.start == nil ? kindText : "\(kindText) · \(TimelineLayout.durationText(minutes: block.minutes))"
+    }
+
+    /// The start over the end; while the row is dragged, the times it would land on.
+    @ViewBuilder
+    private func times(stacked: Bool) -> some View {
+        if let planned = block.start, let end = block.end {
+            let start = landing ?? planned
+            let stop = start.addingTimeInterval(end.timeIntervalSince(planned))
+            let first = Text(TimelineLayout.clock(start))
+                .scaledFont(16, weight: .semibold, relativeTo: .callout, digits: true)
+                .foregroundStyle(landing != nil ? palette.buttonInk : (block.isFinished ? palette.muted : palette.ink))
+                .contentTransition(reduceMotion ? .opacity : .numericText())
+                .padding(.horizontal, landing != nil ? Tokens.Space.s2 : 0)
+                .background { if landing != nil { Capsule().fill(palette.button).padding(.vertical, -3) } }
+            let second = Text(isMissed && landing == nil ? "Missed" : TimelineLayout.clock(stop))
+                .scaledFont(Tokens.Text.sm, relativeTo: .subheadline, digits: true)
+                .foregroundStyle(isMissed && landing == nil ? Tokens.warningText(scheme) : palette.muted)
+            let layout = stacked ? AnyLayout(HStackLayout(spacing: Tokens.Space.s2)) : AnyLayout(VStackLayout(alignment: .trailing, spacing: 2))
+            layout {
+                first
+                second
+            }
+            .fixedSize()
+            .accessibilityHidden(true)
+        }
+    }
+
+    private var item: TimelineLayout.Item? {
+        guard let start = block.start, let end = block.end else { return nil }
+        return TimelineLayout.Item(id: block.id, start: start, end: end, finished: block.isFinished)
+    }
+
+    @ViewBuilder
+    private var details: some View {
+        VStack(alignment: .leading, spacing: Tokens.Space.s3) {
+            if role == .current, let item = item {
+                Text("\(TimelineLayout.minutesLeft(item, now: now)) min left, until \(TimelineLayout.clock(item.end))")
+                    .scaledFont(Tokens.Text.sm, weight: .semibold)
+                    .monospacedDigit()
+                    .foregroundStyle(palette.ink)
+                    .accessibilityIdentifier("block.\(block.id).left")
+            }
+            if let step = block.firstStep, !step.isEmpty {
+                Text(step)
+                    .scaledFont(16, relativeTo: .callout)
+                    .foregroundStyle(palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if hasSteps || block.linkType == "routine" {
+                Button("Steps") { actions.openRoutine(block.id) }
+                    .buttonStyle(OnFillButtonStyle(area: block.isFinished ? .neutral : block.area, primary: false))
+                    .accessibilityIdentifier("block.\(block.id).steps")
+                    .accessibilityLabel("Steps: \(block.title)")
+            }
+            buttons
+        }
+    }
+
+    /// Start (or Open timer) and Done; a finished block has the way back. Rescheduling and "not
+    /// needed" are swipes on the card (SwipeCard). Two per row with labels that never shrink; one
+    /// per row at the largest text sizes. A fixed block has no timer, so only Done.
+    @ViewBuilder
+    private var buttons: some View {
+        let area = block.isFinished ? BlockArea.neutral : block.area
+        if block.isFinished {
+            Button(undoTitle) { actions.undo(block.id) }
+                .buttonStyle(OnFillButtonStyle(area: .neutral, primary: false))
+                .accessibilityIdentifier("block.\(block.id).undo")
+                .accessibilityLabel("\(undoTitle): \(block.title)")
+        } else {
+            let stacked = typeSize.isAccessibilitySize
+            let row = stacked ? AnyLayout(VStackLayout(spacing: Tokens.Space.s2)) : AnyLayout(HStackLayout(spacing: Tokens.Space.s2))
+            VStack(spacing: Tokens.Space.s2) {
+                row {
+                    if block.kind == "fixed" {
+                        // A shift or a lecture is not started here.
+                    } else if role == .current {
+                        Button(block.state == Block.stateStarted ? "Open timer" : "Start") { actions.openTimer(block.id) }
+                            .buttonStyle(OnFillButtonStyle(area: area, primary: true))
+                            .accessibilityIdentifier("block.\(block.id).timer")
+                    } else {
+                        Button("Start") { actions.start(block.id) }
+                            .buttonStyle(OnFillButtonStyle(area: area, primary: startIsPrimary))
+                            .accessibilityIdentifier("block.\(block.id).start")
+                    }
+                    // N12: a meal block's Done reads "Ate it" (it also marks the meal plan).
+                    let doneTitle = block.linkType == "recipe" ? "Ate it" : "Done"
+                    Button(doneTitle) { actions.done(block.id) }
+                        .buttonStyle(OnFillButtonStyle(area: area, primary: false))
+                        .accessibilityIdentifier("block.\(block.id).done")
+                        .accessibilityLabel("\(doneTitle): \(block.title)")
+                }
+            }
+        }
+    }
+}

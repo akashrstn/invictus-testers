@@ -1,0 +1,72 @@
+import SwiftUI
+import SwiftData
+import UserNotifications
+
+@main
+struct InvictusApp: App {
+    @State private var model: AppModel
+    /// When the app only hosts the unit tests it shows nothing and starts nothing, so it can
+    /// quit as soon as the tests finish.
+    private let isUnitTestHost: Bool
+    /// `-scheme light|dark`, for screenshots; nil follows the system.
+    private var forcedScheme: ColorScheme? = nil
+
+    init() {
+        let options = LaunchOptions.current
+        isUnitTestHost = options.isUnitTestHost
+        CrashReporting.start(options: options)
+        AppClock.configure(fixtureServer: options.fixtureServer, clock: options.fixtureClock)
+        if options.resetState {
+            AppStore.wipe()
+            Keychain.delete()
+            UserDefaults.standard.removeObject(forKey: FocusTimerController.defaultsKey)
+            UserDefaults.standard.removeObject(forKey: DayTimesKeys.morningAnswered)
+            UserDefaults.standard.removeObject(forKey: DayTimesKeys.kept)
+        }
+        let container = AppStore.makeContainer(options: options)
+        let tokens = TokenStore(useKeychain: !options.isUnitTestHost)
+        let model = AppModel(container: container, options: options, tokens: tokens)
+        _model = State(initialValue: model)
+
+        // The "Start timer" button on a block's notification; set before launch finishes so a
+        // tap that opened the app is not missed.
+        forcedScheme = options.scheme == "dark" ? .dark : (options.scheme == "light" ? .light : nil)
+        if options.isUnitTestHost { return }
+        let responder = NotificationResponder.shared
+        responder.onStartTimer = { [weak model] blockId in model?.startTimer(blockId: blockId) }
+        responder.onOpenNight = { [weak model] in model?.requestPlanTomorrow() }
+        UNUserNotificationCenter.current().delegate = responder
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            if isUnitTestHost {
+                Color.clear
+            } else {
+                RootView()
+                    .environment(model)
+                    .modelContainer(model.container)
+                    .preferredColorScheme(forcedScheme)
+            }
+        }
+    }
+}
+
+/// Not paired: pairing. Paired: the tab shell. Also passes scenePhase to the sync engine.
+struct RootView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        Group {
+            if model.isPaired {
+                TabShell()
+            } else {
+                PairingView()
+            }
+        }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            model.scenePhaseChanged(phase)
+        }
+    }
+}
