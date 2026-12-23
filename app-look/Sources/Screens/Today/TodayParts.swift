@@ -433,7 +433,7 @@ struct AgendaNowRow: View {
         let palette = Tokens.Palette.for(scheme)
         HStack(spacing: Tokens.Space.s2) {
             Text(time)
-                .scaledFont(13, weight: .bold, relativeTo: .footnote, digits: true)
+                .scaledFont(13, weight: .semibold, relativeTo: .footnote, digits: true)
                 .foregroundStyle(palette.paper)
                 .fixedSize()
                 .padding(.horizontal, 6)
@@ -570,7 +570,7 @@ struct DueSection: View {
                                 Circle()
                                     .fill(palette.ink)
                                 Image(systemName: "checkmark")
-                                    .scaledFont(11, weight: .bold)
+                                    .scaledFont(11, weight: .semibold)
                                     .foregroundStyle(palette.paper)
                             }
                         }

@@ -36,6 +36,14 @@ final class TodayUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1.0)
     }
 
+    /// The + and one row of its menu: "task", "thought", "image" or "eat".
+    static func openAdd(_ kind: String, in app: XCUIApplication) {
+        app.buttons["plus"].tap()
+        let row = app.buttons["plus." + kind]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+    }
+
     /// The You page from the round button on Today, then its Settings row, under the goals.
     static func openSettings(in app: XCUIApplication) {
         let you = app.buttons["you"]

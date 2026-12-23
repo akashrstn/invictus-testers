@@ -550,7 +550,7 @@ struct ToastLine: View {
             Spacer(minLength: 0)
             if let actionTitle {
                 Button(actionTitle, action: action)
-                    .scaledFont(Tokens.Text.md, weight: .bold)
+                    .scaledFont(Tokens.Text.md, weight: .semibold)
                     .foregroundStyle(palette.buttonInk)
                     .frame(minWidth: Tokens.Size.target, minHeight: Tokens.Size.target)
                     .accessibilityIdentifier(id + ".action")

@@ -516,7 +516,7 @@ struct EarlierRow: View {
         Button(action: action) {
             HStack(spacing: Tokens.Space.s3) {
                 Image(systemName: "checkmark")
-                    .font(.system(size: badge * 0.5, weight: .bold))
+                    .font(.system(size: badge * 0.5, weight: .semibold))
                     .foregroundStyle(palette.ink)
                     .frame(width: badge, height: badge)
                     .background(Circle().fill(palette.neutral))

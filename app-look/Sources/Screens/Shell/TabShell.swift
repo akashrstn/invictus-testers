@@ -31,10 +31,14 @@ final class TabBarState {
 struct TabShell: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
     @State private var selection: AppTab
     @State private var visited: Set<AppTab> = []
     @State private var tabBar = TabBarState()
     @State private var showingCapture = false
+    /// The + is open into its menu.
+    @State private var showingAdd = false
+    @State private var captureStart: CaptureStart?
     /// The 22:00 lock's current screen (Sources/Lock).
     @State private var lock = LockState()
 
@@ -51,11 +55,12 @@ struct TabShell: View {
 
             if model.focus.isShowing, let timer = model.focus.timer {
                 FocusTimerView(state: timer, actions: focusActions)
-                    // From rest: it rises a little and fades in, the way the Now card grows
-                    // into it; with Reduce Motion it only fades.
+                    // It rises a little and fades in, the way the Now card grows into it, and leaves
+                    // by sliding down whole: two screens fading through each other read as a ghost.
+                    // With Reduce Motion it only fades.
                     .transition(reduceMotion ? .opacity
                                 : .asymmetric(insertion: .offset(y: 28).combined(with: .opacity),
-                                              removal: .offset(y: 20).combined(with: .opacity)))
+                                              removal: .offset(y: 1100)))
                     .zIndex(1)
             }
 
@@ -90,6 +95,43 @@ struct TabShell: View {
                 .zIndex(4)
             }
 
+            if showingAdd {
+                // A tap anywhere else closes the menu.
+                Color.black.opacity(0.28)
+                    .ignoresSafeArea()
+                    .onTapGesture { closeAdd() }
+                    .accessibilityHidden(true)
+                    .transition(.opacity)
+                    .zIndex(5)
+                AddMenu { start in
+                    closeAdd()
+                    captureStart = start
+                    showingCapture = true
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.horizontal, Tokens.Space.s4)
+                .padding(.bottom, Tokens.Size.tabbar + Tokens.Space.s4 + Tokens.Space.s2)
+                .ignoresSafeArea(.container, edges: .bottom)
+                .transition(reduceMotion ? .opacity
+                            : .scale(scale: 0.25, anchor: UnitPoint(x: 0.92, y: 1.1)).combined(with: .opacity))
+                .zIndex(6)
+            }
+
+            // The page fades out under the floating row, so nothing shows between the pill and the +.
+            if !tabBar.isHidden && !lock.screen.hidesTabBar {
+                let paper = Tokens.Palette.for(scheme).paper
+                LinearGradient(stops: [.init(color: paper.opacity(0), location: 0),
+                                       .init(color: paper.opacity(0.92), location: 0.5),
+                                       .init(color: paper, location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: Tokens.Size.tabbar + Tokens.Space.s4 * 2)
+                    .background(alignment: .bottom) { paper.frame(height: 60).offset(y: 60) }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .transition(.opacity)
+                    .zIndex(1.5)
+            }
+
             // One row: the pill and the + beside it (testers, 4 Dec: a + one row above the pill
             // covered buttons and text on the right edge). It stays at the bottom when the keyboard
             // opens, so it never sits over a text field's Add button.
@@ -101,13 +143,21 @@ struct TabShell: View {
                     .opacity(hideTabs ? 0 : 1)
                     .allowsHitTesting(!hideTabs)
                     .accessibilityHidden(hideTabs)
-                PlusButton(hidden: tabBar.plusHidden, captureRequested: showingCapture) { showingCapture = true }
+                PlusButton(hidden: tabBar.plusHidden, captureRequested: showingCapture, isOpen: showingAdd) {
+                    if showingAdd {
+                        closeAdd()
+                    } else {
+                        Haptics.play(.start)
+                        withAnimation(Motion.settle(reduceMotion)) { showingAdd = true }
+                    }
+                }
             }
             .padding(.horizontal, Tokens.Space.s4)
             .padding(.bottom, Tokens.Space.s4)
             .ignoresSafeArea(.container, edges: .bottom)
             .ignoresSafeArea(.keyboard, edges: .bottom)
-            .zIndex(2)
+            // Over its own menu's shade, so the + (now a cross) closes it.
+            .zIndex(showingAdd ? 6 : 2)
         }
         .animation(Motion.state(reduceMotion), value: model.capture.toast)
         .animation(Motion.state(reduceMotion), value: model.undo.toast)
@@ -116,8 +166,8 @@ struct TabShell: View {
             withAnimation(Motion.state(reduceMotion)) { tabBar.isHidden = showing }
         }
         .environment(tabBar)
-        .sheet(isPresented: $showingCapture) {
-            CaptureSheet()
+        .sheet(isPresented: $showingCapture, onDismiss: { captureStart = nil }) {
+            CaptureSheet(start: captureStart)
                 .presentationDragIndicator(.visible)
         }
         // "Open Invictus capture" (N6 task 6): the + sheet, from the Action button or Control Centre.
@@ -128,6 +178,10 @@ struct TabShell: View {
         .onAppear {
             if CaptureIntentBridge.consumeOpen() { showingCapture = true }
         }
+    }
+
+    private func closeAdd() {
+        withAnimation(Motion.state(reduceMotion)) { showingAdd = false }
     }
 
     private var focusActions: FocusTimerActions {
@@ -241,17 +295,59 @@ struct FloatingTabBar: View {
     }
 }
 
-/// The floating +: opens capture. Stays when the tab bar hides.
+/// What the + opens into: one row for each thing it can add. It grows out of the button.
+struct AddMenu: View {
+    let choose: (CaptureStart) -> Void
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let palette = Tokens.Palette.for(scheme)
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(CaptureStart.allCases) { start in
+                Button { choose(start) } label: {
+                    HStack(spacing: Tokens.Space.s3) {
+                        Image(systemName: start.symbol)
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundStyle(palette.muted)
+                            .frame(width: 26)
+                            .accessibilityHidden(true)
+                        Text(start.title)
+                            .scaledFont(Tokens.Text.md, weight: .medium)
+                            .foregroundStyle(palette.ink)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, Tokens.Space.s4)
+                    .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressableStyle())
+                .accessibilityIdentifier("plus.\(start.rawValue)")
+            }
+        }
+        .padding(.vertical, Tokens.Space.s2)
+        .frame(maxWidth: 252)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .card(26, fill: palette.paper2)
+        .shadow(color: Color.black.opacity(0.3), radius: 30, x: 0, y: 14)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+        .accessibilityIdentifier("plus.menu")
+    }
+}
+
+/// The floating +: opens its menu. Stays when the tab bar hides.
 struct PlusButton: View {
     let hidden: Bool
     let captureRequested: Bool
+    /// Open into its menu: the + turns to a cross.
+    let isOpen: Bool
     let action: () -> Void
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let palette = Tokens.Palette.for(scheme)
-        PlusControl(hidden: hidden, captureRequested: captureRequested, action: action)
+        PlusControl(hidden: hidden, captureRequested: captureRequested, isOpen: isOpen, action: action)
             .frame(width: Tokens.Size.tabbar, height: Tokens.Size.tabbar)
             .allowsHitTesting(!hidden)
             .overlay {
@@ -260,6 +356,7 @@ struct PlusButton: View {
                     // The circle keeps its size, so the + stops growing before it fills it.
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .foregroundStyle(palette.buttonInk)
+                    .rotationEffect(.degrees(isOpen ? 45 : 0))
                     .frame(width: Tokens.Size.tabbar, height: Tokens.Size.tabbar)
                     .background(Circle().fill(palette.button))
                     .shadow(color: Color.black.opacity(0.12), radius: 12, x: 0, y: 4)
@@ -277,6 +374,7 @@ struct PlusButton: View {
 private struct PlusControl: UIViewRepresentable {
     let hidden: Bool
     let captureRequested: Bool
+    let isOpen: Bool
     let action: () -> Void
 
     final class Control: UIButton {
@@ -300,6 +398,7 @@ private struct PlusControl: UIViewRepresentable {
     func updateUIView(_ control: Control, context: Context) {
         control.onActivate = action
         control.isHidden = hidden
+        control.accessibilityLabel = isOpen ? "Close" : "Add"
         control.accessibilityValue = captureRequested ? "capture requested" : (hidden ? "hidden" : "shown")
     }
 }

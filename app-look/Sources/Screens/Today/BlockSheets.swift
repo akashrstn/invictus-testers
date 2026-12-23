@@ -98,7 +98,7 @@ struct RescheduleSheet: View {
         self.onMove = onMove
         self.onTomorrow = onTomorrow
         let day = DayKey.key(for: start), now = AppClock.now()
-        let from = QuickWhen.earliest(on: day, now: now)
+        let from = DayMoves.roundedUp(QuickWhen.earliest(on: day, now: now))
         let to = max(QuickWhen.end(of: day, after: now), from.addingTimeInterval(3600))
         ruler = (from, to)
         _picked = State(initialValue: min(max(nextFree ?? start, from), to))

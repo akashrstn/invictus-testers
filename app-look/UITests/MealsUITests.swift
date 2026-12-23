@@ -47,7 +47,7 @@ final class MealsUITests: XCTestCase {
         let app = launch(clock: "12:00")
         let plus = app.buttons["plus"]
         XCTAssertTrue(plus.waitForExistence(timeout: 10))
-        plus.tap()
+        TodayUITests.openAdd("thought", in: app)
         let ask = app.buttons["capture.whattoeat"]
         XCTAssertTrue(ask.waitForExistence(timeout: 10))
         ask.tap()

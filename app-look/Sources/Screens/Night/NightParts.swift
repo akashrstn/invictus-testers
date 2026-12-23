@@ -335,7 +335,7 @@ struct NightReviewList: View {
                                   @ViewBuilder row: @escaping (NightPlan.Past) -> Row) -> some View {
         VStack(alignment: .leading, spacing: Tokens.Space.s2) {
             Text(title)
-                .scaledFont(Tokens.Text.sm, weight: .bold)
+                .scaledFont(Tokens.Text.sm, weight: .semibold)
                 .foregroundStyle(Tokens.Palette.for(scheme).muted)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("night.review.\(id)")
@@ -411,7 +411,7 @@ struct NightExtras: View {
 
     private func label(_ text: String, id: String) -> some View {
         Text(text)
-            .scaledFont(Tokens.Text.sm, weight: .bold)
+            .scaledFont(Tokens.Text.sm, weight: .semibold)
             .foregroundStyle(Tokens.Palette.for(scheme).muted)
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier(id)

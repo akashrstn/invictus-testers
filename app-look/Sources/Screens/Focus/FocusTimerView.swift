@@ -48,7 +48,7 @@ struct FocusTimerView: View {
             buttons
                 .padding(.horizontal, Tokens.Space.s4)
                 // Room for the floating +, which stays while the tab bar hides.
-                .padding(.bottom, Tokens.Size.tabbar + Tokens.Space.s4)
+                .padding(.bottom, Tokens.Size.tabbar + Tokens.Space.s4 * 2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {

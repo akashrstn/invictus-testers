@@ -34,6 +34,13 @@ struct LightHue {
     let deep: Tone, main: Tone, light: Tone, side: Tone
 }
 
+extension LightHue {
+    /// A light made from one accent, for the gym's split days.
+    init(accent: Tone, side: Tone) {
+        self.init(deep: accent.to(Tone(0x08090B), 0.68), main: accent, light: accent.to(.white, 0.45), side: side)
+    }
+}
+
 extension BlockArea {
     var light: LightHue {
         switch self {
@@ -52,7 +59,7 @@ extension BlockArea {
 ///
 /// `level` is how high it stands (0 to about 0.5), `flood` fills the whole card with it (Done).
 struct AreaLight: View, Animatable {
-    let area: BlockArea
+    let hue: LightHue
     var level: Double
     var flood: Double = 0
     var moving = true
@@ -63,6 +70,18 @@ struct AreaLight: View, Animatable {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isSnapshot) private var isSnapshot
     @Environment(\.isFrontScreen) private var isFront
+
+    init(hue: LightHue, level: Double, flood: Double = 0, moving: Bool = true, overPage: Bool = false) {
+        self.hue = hue
+        self.level = level
+        self.flood = flood
+        self.moving = moving
+        self.overPage = overPage
+    }
+
+    init(area: BlockArea, level: Double, flood: Double = 0, moving: Bool = true, overPage: Bool = false) {
+        self.init(hue: area.light, level: level, flood: flood, moving: moving, overPage: overPage)
+    }
 
     var animatableData: AnimatablePair<Double, Double> {
         get { AnimatablePair(level, flood) }
@@ -111,7 +130,6 @@ struct AreaLight: View, Animatable {
     }
 
     private var colors: [Color] {
-        let hue = area.light
         let dark = scheme == .dark
         let paper: LightHue.Tone = dark ? .init(overPage ? 0x08090B : 0x131418) : .init(overPage ? 0xF3F3F7 : 0xFFFFFF)
         let low: [LightHue.Tone], foot: [LightHue.Tone]

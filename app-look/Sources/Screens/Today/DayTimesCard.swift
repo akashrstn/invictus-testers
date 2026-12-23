@@ -71,9 +71,7 @@ struct DayTimesCard: View {
         }
         .padding(Tokens.Space.s4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Tokens.Radius.card, style: .continuous).fill(palette.paper2))
-        .overlay(RoundedRectangle(cornerRadius: Tokens.Radius.card, style: .continuous)
-            .stroke(palette.ink.opacity(Tokens.Alpha.rule), lineWidth: 1))
+        .card(fill: palette.paper3)
     }
 
     // MARK: - Set
@@ -188,7 +186,7 @@ private struct TimePill: View {
                     .scaledFont(Tokens.Text.sm, relativeTo: .subheadline)
                     .foregroundStyle(palette.muted)
                 Text(time ?? "Set")
-                    .scaledFont(Tokens.Text.sm, weight: .bold, relativeTo: .subheadline, digits: true)
+                    .scaledFont(Tokens.Text.sm, weight: .semibold, relativeTo: .subheadline, digits: true)
                     .foregroundStyle(palette.ink)
             }
             .lineLimit(1)
@@ -371,7 +369,7 @@ struct MorningTimesCard: View {
                     .accessibilityAddTraits(.isHeader)
                 Button { answer() } label: {
                     Image(systemName: "xmark")
-                        .scaledFont(14, weight: .bold)
+                        .scaledFont(14, weight: .semibold)
                         .foregroundStyle(palette.muted)
                         .frame(width: Tokens.Size.target, height: Tokens.Size.target)
                         .contentShape(Rectangle())
@@ -385,7 +383,7 @@ struct MorningTimesCard: View {
         }
         .padding(Tokens.Space.s4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Tokens.Radius.card, style: .continuous).fill(palette.paper3))
+        .card(fill: palette.paper3)
     }
 
     private func tonight(_ book: DayTimes, palette: Tokens.Palette) -> some View {
