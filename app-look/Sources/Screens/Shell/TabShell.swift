@@ -83,12 +83,8 @@ struct TabShell: View {
                 .padding(.bottom, Tokens.Size.tabbar + Tokens.Space.s4 * 2)
                 .transition(.opacity)
                 .zIndex(4)
-            } else if let toast = model.undo.toast {
-                ToastLine(text: toast.line, id: "undo.toast", actionTitle: toast.canUndo ? "Undo" : nil) {
-                    Haptics.play(.undo)
-                    model.undo.undo()
-                }
-                .id(toast.id)
+            } else if !model.undo.toasts.isEmpty {
+                UndoStack(center: model.undo)
                 .padding(.horizontal, Tokens.Space.s4)
                 .padding(.bottom, Tokens.Size.tabbar + Tokens.Space.s4 * 2)
                 .transition(reduceMotion ? .opacity : .offset(y: 12).combined(with: .opacity))
@@ -160,7 +156,8 @@ struct TabShell: View {
             .zIndex(showingAdd ? 6 : 2)
         }
         .animation(Motion.state(reduceMotion), value: model.capture.toast)
-        .animation(Motion.state(reduceMotion), value: model.undo.toast)
+        .animation(Motion.settle(reduceMotion), value: model.undo.toasts)
+        .animation(Motion.settle(reduceMotion), value: model.undo.isOpen)
         .animation(Motion.screen(reduceMotion), value: model.focus.isShowing)
         .onChange(of: model.focus.isShowing, initial: true) { _, showing in
             withAnimation(Motion.state(reduceMotion)) { tabBar.isHidden = showing }
