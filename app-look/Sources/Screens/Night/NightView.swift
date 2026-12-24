@@ -83,9 +83,11 @@ struct NightView: View {
         .background(palette.paper.ignoresSafeArea())
         .statusBarPaper(palette.paper)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if onClose != nil { foot }
+            if onClose != nil {
+                foot.simultaneousGesture(TapGesture().onEnded { Dbg.log("foot tap") })
+            }
         }
-        .animation(Motion.state(reduceMotion), value: model.undo.toast)
+        .animation(Dbg.variant == "noanim" ? nil : Motion.state(reduceMotion), value: model.undo.toast)
         .task { sendWaitingPicks() }
         .sheet(isPresented: Binding(get: { rescheduleId != nil }, set: { if !$0 { rescheduleId = nil } })) {
             rescheduleSheet
@@ -151,14 +153,16 @@ struct NightView: View {
         VStack(spacing: Tokens.Space.s2) {
             if let toast = model.undo.toast {
                 ToastLine(text: toast.line, id: "night.toast", actionTitle: toast.canUndo ? "Undo" : nil) {
+                    Dbg.log("undo action")
                     Haptics.play(.undo)
                     model.undo.undo()
                 }
-                .id(toast.id)
+                .modifier(DbgID(id: toast.id))
+                .simultaneousGesture(TapGesture().onEnded { Dbg.log("toast tap") })
                 .padding(.horizontal, Tokens.Space.s4)
-                .transition(reduceMotion ? .opacity : .offset(y: 12).combined(with: .opacity))
+                .transition(reduceMotion || Dbg.variant == "opacity" ? .opacity : .offset(y: 12).combined(with: .opacity))
             }
-            if showsTray {
+            if showsTray, Dbg.variant != "notray" {
                 NightTray(rows: chunkRows, onPlace: { place($0) }, onTime: { timing = $0 })
             }
             doneButton
@@ -170,7 +174,7 @@ struct NightView: View {
             palette.paper.ignoresSafeArea(edges: .bottom)
                 .overlay(alignment: .top) { palette.ink.opacity(Tokens.Alpha.rule).frame(height: 1) }
         }
-        .animation(Motion.settle(reduceMotion), value: chunkRows.map(\.id))
+        .animation(Dbg.variant == "noanim" ? nil : Motion.settle(reduceMotion), value: chunkRows.map(\.id))
     }
 
     private var doneButton: some View {
@@ -565,5 +569,12 @@ struct ToastLine: View {
         .padding(.vertical, Tokens.Space.s1)
         .background(RoundedRectangle(cornerRadius: Tokens.Radius.sheet, style: .continuous).fill(palette.button))
         .shadow(color: Color.black.opacity(0.12), radius: 12, x: 0, y: 4)
+    }
+}
+
+struct DbgID: ViewModifier {
+    let id: Int
+    func body(content: Content) -> some View {
+        if Dbg.variant == "noid" { content } else { content.id(id) }
     }
 }

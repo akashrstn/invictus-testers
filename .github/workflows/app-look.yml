@@ -119,10 +119,12 @@ jobs:
           [ "$st" = 0 ] || { context build/build.log; exit 1; }
           export TEST_RUNNER_PERF=1
           xcodebuild test-without-building -project Invictus.xcodeproj -scheme Invictus -destination "$DEST" -derivedDataPath build/DD \
-            -only-testing:InvictusUITests/NightUITests/testUndoPutsAToDoBack \
+            -only-testing:InvictusUITests/NightUITests/testDbgBase -only-testing:InvictusUITests/NightUITests/testDbgChunk -only-testing:InvictusUITests/NightUITests/testDbgTop -only-testing:InvictusUITests/NightUITests/testDbgHold -only-testing:InvictusUITests/NightUITests/testDbgNoAnim -only-testing:InvictusUITests/NightUITests/testDbgNoId -only-testing:InvictusUITests/NightUITests/testDbgNoTray -only-testing:InvictusUITests/NightUITests/testDbgOpacity \
             CODE_SIGNING_ALLOWED=NO > build/test.log 2>&1 || st=$?
+          cat /tmp/dbg.log | clean | tail -n 500
+          grep -a PROBE build/test.log | clean
           grep -a -A3 PROBE build/test.log | clean | head -40
-          grep -a -B90 'screen missing' build/test.log | clean | grep -v 'Capturing\|Checking' | head -60
+          grep -a -B90 'screen missing' build/test.log | clean | head -5
           show < build/test.log || true
           [ "$st" = 0 ] || context build/test.log
           exit $st

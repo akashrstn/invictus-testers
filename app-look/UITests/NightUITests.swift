@@ -104,27 +104,37 @@ final class NightUITests: XCTestCase {
         waitGone(app.staticTexts["screen.night"])
     }
 
+    func testDbgBase() { dbg("base") }
+    func testDbgChunk() { dbg("chunk", row: "night.chunk.cmodb-01", says: "Module B: lab write-up intro at 08:15") }
+    func testDbgTop() { dbg("top", top: true) }
+    func testDbgHold() { dbg("hold", hold: true) }
+    func testDbgNoAnim() { dbg("noanim") }
+    func testDbgNoId() { dbg("noid") }
+    func testDbgNoTray() { dbg("notray") }
+    func testDbgOpacity() { dbg("opacity") }
+
+    private func dbg(_ variant: String, row: String = "night.task.planner-book", says: String = "Return the library book at 08:15",
+                     top: Bool = false, hold: Bool = false) {
+        let app = XCUIApplication()
+        app.launchArguments = ["-fixtureServer", "-resetState"] + NightUITests.planned
+        app.launchEnvironment = ["DBG_LOG": "/tmp/dbg.log", "DBG_VARIANT": variant]
+        app.launch()
+        openNight(app)
+        waitGone(app.buttons["night.chunk.cmoda-03"])
+        place(row, says: says, in: app)
+        if top { app.swipeDown(velocity: .fast); Thread.sleep(forTimeInterval: 1) }
+        let undo = app.buttons["night.toast.action"]
+        if hold { undo.press(forDuration: 0.25) } else { undo.tap() }
+        Thread.sleep(forTimeInterval: 1)
+        print("PROBE \(variant) toast \(undo.exists ? "STILL THERE" : "gone") row back \(app.buttons[row].waitForExistence(timeout: 3))")
+    }
+
     func testUndoPutsAToDoBack() {
         let app = launch(NightUITests.planned)
         openNight(app)
         waitGone(app.buttons["night.chunk.cmoda-03"])
         place("night.task.planner-book", says: "Return the library book at 08:15", in: app)
-        func probe(_ step: String) {
-            let button = app.buttons["night.toast.action"]
-            let block = TodayUITests.blockRows(in: app).matching(NSPredicate(format: "label == 'Return the library book'")).firstMatch
-            print("PROBE \(step) t=\(Date().timeIntervalSince1970) toast=\(button.exists ? "\(button.frame) hit=\(button.isHittable)" : "gone") block=\(block.exists) task=\(app.buttons["night.task.planner-book"].exists) notice=\(app.descendants(matching: .any)["night.notice"].firstMatch.exists)")
-            let folder = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] ?? "/tmp"
-            try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder).appendingPathComponent("probe-\(step).png"))
-        }
-        probe("0-before")
         app.buttons["night.toast.action"].tap()
-        probe("1-after-tap")
-        Thread.sleep(forTimeInterval: 1.5)
-        probe("2-later")
-        if app.buttons["night.toast.action"].exists {
-            app.buttons["night.toast.action"].tap()
-            probe("3-second-tap")
-        }
         if !app.buttons["night.task.planner-book"].waitForExistence(timeout: 15) {
             TodayUITests.report("the to-do did not come back", in: app)
             XCTFail("the to-do does not wait again")

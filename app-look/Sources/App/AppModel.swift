@@ -89,6 +89,7 @@ final class AppModel {
         self.meals = MealsStore(container: container)
         self.week = WeekStore(container: container)
         // On fixtures it stays longer: a UI test on a slow simulator needs the time to press Undo.
+        Dbg.install()
         self.undo = UndoCenter(lasts: options.fixtureServer ? .seconds(20) : .seconds(6))
 
         self.gym = GymStore(container: container)
