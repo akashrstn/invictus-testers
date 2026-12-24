@@ -291,6 +291,101 @@ final class CaptureTests: XCTestCase {
         XCTAssertEqual(after.firstIndex { $0.id == "rvc-cap-seed-3" }, index, "and in the place it had")
     }
 
+    // MARK: - What he has sorted stays out of the list and its count
+
+    func testSortedItemsStayAwayUntilTheServersListKnows() async throws {
+        let server = FixtureServer()
+        let token = server.issueToken()
+        let api = APIClient(baseURL: server.baseURL, session: server.makeSession(), token: { token })
+        let container = try makeContainer(inMemory: true)
+        let engine = SyncEngine(container: container, api: api)
+        await engine.syncNow()
+        let all = engine.toSort.map(\.id)
+        XCTAssertEqual(all, engine.night.reviewItems.map(\.id))
+        XCTAssertTrue(all.contains("rvc-cap-seed-1") && all.contains("draft-cmoda-04"))
+        XCTAssertTrue(engine.sortedAlone.contains { $0.id == "cap-seed-2" })
+
+        try engine.queue.enqueue(.reviewCapture("cap-seed-1", choice: "bin"))
+        try engine.queue.enqueue(.approveDraft("draft-cmoda-04", choice: "approve"))
+        try engine.queue.enqueue(.undoCapture("cap-seed-2"))
+        let left = all.filter { $0 != "rvc-cap-seed-1" && $0 != "draft-cmoda-04" }
+        XCTAssertEqual(engine.toSort.map(\.id), left)
+        XCTAssertFalse(engine.sortedAlone.contains { $0.id == "cap-seed-2" })
+        // The queue is on disk, so the same after a relaunch.
+        XCTAssertEqual(SyncEngine(container: container, api: api).toSort.map(\.id), left)
+
+        // Sent, and the list on the phone is still the old one.
+        try await engine.queue.flush()
+        XCTAssertEqual(engine.toSort.map(\.id), left)
+        await engine.syncNow(force: true)
+        XCTAssertFalse(engine.toSort.contains { $0.id == "rvc-cap-seed-1" || $0.id == "draft-cmoda-04" })
+        XCTAssertEqual(engine.toSort, engine.night.reviewItems, "from here the server's own list")
+    }
+
+    /// Approve and Bin each take their item off the list, so what was asked for is checked as sent.
+    func testApproveAndBinSendWhatHeChose() throws {
+        let approve = ActionDraft.approveDraft("draft-cmoda-04", choice: "approve")
+        XCTAssertEqual(approve.type, "approve_draft")
+        XCTAssertEqual(approve.data["item_id"] as? String, "draft-cmoda-04")
+        XCTAssertEqual(approve.data["choice"] as? String, "approve")
+        XCTAssertNil(approve.data["title"], "only an edit sends a title")
+        let edit = ActionDraft.approveDraft("draft-cmoda-04", choice: "edit", title: "Practice set 3")
+        XCTAssertEqual(edit.data["choice"] as? String, "edit")
+        XCTAssertEqual(edit.data["title"] as? String, "Practice set 3")
+
+        let bin = ActionDraft.resolveReview("rv-seed-ns", choice: "bin")
+        XCTAssertEqual(bin.type, "resolve_review")
+        XCTAssertEqual(bin.data["item_id"] as? String, "rv-seed-ns")
+        XCTAssertEqual(bin.data["choice"] as? String, "bin")
+        XCTAssertNil(bin.data["area"])
+    }
+
+    /// Binned, a next step is gone; made a task, it is on the list in the area he gave it.
+    func testANextStepIsBinnedOrBecomesATask() async throws {
+        for choice in ["bin", "task"] {
+            let server = FixtureServer()
+            let token = server.issueToken()
+            let api = APIClient(baseURL: server.baseURL, session: server.makeSession(), token: { token })
+            let container = try makeContainer(inMemory: true)
+            let engine = SyncEngine(container: container, api: api)
+            await engine.syncNow()
+            XCTAssertTrue(server.reviewIds.contains("rv-seed-ns"))
+
+            try engine.queue.enqueue(.resolveReview("rv-seed-ns", choice: choice, area: choice == "task" ? "Free time" : nil))
+            XCTAssertFalse(engine.toSort.contains { $0.id == "rv-seed-ns" })
+            try await engine.queue.flush()
+            await engine.syncNow(force: true)
+            XCTAssertFalse(server.reviewIds.contains("rv-seed-ns"))
+            XCTAssertNil(engine.notice)
+
+            let tasks = try container.mainContext.fetch(FetchDescriptor<SmallTask>()).filter { $0.title == "Sort the loft" }
+            XCTAssertEqual(tasks.map(\.area), choice == "task" ? ["Free time"] : [])
+        }
+    }
+
+    func testARefusedChoiceShowsItsItemAgain() async throws {
+        let server = FixtureServer()
+        let token = server.issueToken()
+        let api = APIClient(baseURL: server.baseURL, session: server.makeSession(), token: { token })
+        let engine = SyncEngine(container: try makeContainer(inMemory: true), api: api)
+        await engine.syncNow()
+        // An edit with no title is refused.
+        try engine.queue.enqueue(.approveDraft("draft-cmoda-04", choice: "edit"))
+        XCTAssertFalse(engine.toSort.contains { $0.id == "draft-cmoda-04" })
+        try await engine.queue.flush()
+        XCTAssertTrue(engine.toSort.contains { $0.id == "draft-cmoda-04" })
+        XCTAssertNotNil(engine.notice)
+    }
+
+    func testUndoingAFiledCapturePutsItBack() {
+        var choices = ReviewChoices()
+        let item = ReviewEntry(id: "rvc-1", kind: ReviewEntry.kindCapture, title: "t", line: "l", choices: [], captureId: "c1")
+        choices.add(type: "review_capture", data: ["capture_id": "c1"])
+        XCTAssertTrue(choices.covers(item))
+        choices.add(type: "undo_capture", data: ["capture_id": "c1"])
+        XCTAssertFalse(choices.covers(item))
+    }
+
     func testASummarysSuggestionHasAMatchingButton() {
         func item(_ suggestion: String?, choices: [String] = ["task", "thought", "quote", "event", "keep", "bin"]) -> ReviewEntry {
             ReviewEntry(id: "rvc-1", kind: ReviewEntry.kindCapture, title: "t", line: "l", choices: choices,

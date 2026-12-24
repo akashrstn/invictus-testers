@@ -119,7 +119,7 @@ jobs:
           [ "$st" = 0 ] || { context build/build.log; exit 1; }
           export TEST_RUNNER_PERF=1
           xcodebuild test-without-building -project Invictus.xcodeproj -scheme Invictus -destination "$DEST" -derivedDataPath build/DD \
-            -only-testing:InvictusTests -only-testing:InvictusUITests/EvidenceUITests -only-testing:InvictusUITests/NightUITests -only-testing:InvictusUITests/BlockActionsUITests -only-testing:InvictusUITests/TabShellUITests \
+            -only-testing:InvictusTests -only-testing:InvictusUITests/EvidenceUITests -only-testing:InvictusUITests/NightUITests -only-testing:InvictusUITests/BlockActionsUITests -only-testing:InvictusUITests/TabShellUITests -only-testing:InvictusUITests/TodayUITests -only-testing:InvictusUITests/FocusTimerUITests -only-testing:InvictusUITests/GymUITests -only-testing:InvictusUITests/GoalsUITests -only-testing:InvictusUITests/DayTimesUITests -only-testing:InvictusUITests/QuickAddUITests -only-testing:InvictusUITests/MealsUITests \
             CODE_SIGNING_ALLOWED=NO > build/test.log 2>&1 || st=$?
           grep -a "action\|tap" /tmp/dbg.log | clean
           grep -a "PROBE" build/test.log | clean

@@ -63,6 +63,62 @@ final class NowSummaryTests: XCTestCase {
         XCTAssertNotEqual(NowSummary.make(day, now: at(12, 31)).lead, .current(id: "moduleA"))
     }
 
+    private func timer(_ id: String, from start: Date, minutes: Int) -> FocusTimerState {
+        FocusTimerState(id: "t", blockId: id, title: id, firstStep: nil, area: "education", areaHex: "#E3175B",
+                        startedAt: start, plannedMinutes: minutes, extendedMinutes: 0)
+    }
+
+    /// Gym at 17:00, started at 16:10: it is on now by its timer, and nothing after that is missed.
+    func testABlockStartedOutsideItsSlotIsOnNowWhileItsTimerRuns() throws {
+        var day = blocks
+        day[4] = block("gym", (17, 0), (18, 0), kind: "health", state: Block.stateStarted)
+        day.append(block("reading", (16, 20), (16, 40)))
+        let early = timer("gym", from: at(16, 10), minutes: 60)
+        let summary = NowSummary.make(day, now: at(16, 50), timer: early)
+        XCTAssertEqual(summary.lead, .current(id: "gym"))
+        XCTAssertEqual(summary.missed, ["moduleA", "lunch"], "reading waits behind it")
+        let span = try XCTUnwrap(NowSummary.span(day[4], timer: early))
+        XCTAssertEqual(span.start, at(16, 10))
+        XCTAssertEqual(span.end, at(17, 10))
+
+        // Missed in the morning, started at 15:50 after its slot.
+        day[4] = block("gym", (17, 0), (18, 0), kind: "health")
+        day[1] = block("moduleA", (8, 0), (9, 30), state: Block.stateStarted)
+        let late = timer("moduleA", from: at(15, 50), minutes: 90)
+        XCTAssertEqual(NowSummary.make(day, now: at(17, 5), timer: late).lead, .current(id: "moduleA"))
+        XCTAssertEqual(NowSummary.span(day[1], timer: late)?.start, at(15, 50))
+        // Its time is up: still on now until he ends it, but not for ever.
+        XCTAssertEqual(NowSummary.make(day, now: at(17, 40), timer: late).lead, .current(id: "moduleA"))
+        XCTAssertNotEqual(NowSummary.make(day, now: at(20, 21), timer: late).lead, .current(id: "moduleA"))
+        // Ended: the timer of a finished block counts for nothing.
+        day[1] = block("moduleA", (8, 0), (9, 30), state: Block.stateDone)
+        XCTAssertEqual(NowSummary.make(day, now: at(17, 5), timer: late).lead, .current(id: "gym"))
+    }
+
+    @MainActor
+    func testTheCardCountsByTheTimer() {
+        let gym = block("gym", (17, 0), (18, 0), kind: "health", state: Block.stateStarted)
+        let card = NowCard(block: gym, isCurrent: true, now: at(16, 50), timer: timer("gym", from: at(16, 10), minutes: 60))
+        XCTAssertEqual(card.kicker.when, "Now, until 17:10")
+        XCTAssertEqual(card.kicker.left, "20 min left")
+        XCTAssertEqual(card.countNow, NowCard.Count(number: "20", unit: "min left"))
+        XCTAssertEqual(NowCard(block: gym, isCurrent: true, now: at(17, 50)).kicker.when, "Now, until 18:00")
+    }
+
+    func testAFixedBlockHasNoDoneBeforeItBegins() {
+        let shift = blocks[2], gym = blocks[4]
+        XCTAssertFalse(shift.canBeDone(at: at(8, 20)))
+        XCTAssertTrue(shift.canBeDone(at: at(10, 0)))
+        XCTAssertTrue(gym.canBeDone(at: at(8, 20)), "his own blocks can be done early")
+    }
+
+    @MainActor
+    func testALengthIsWrittenOneWay() {
+        let card = NowCard(block: blocks[1], isCurrent: true, now: at(8, 20))
+        XCTAssertEqual(card.kicker.left, "1 h 10 min left")
+        XCTAssertEqual(NowCard(block: blocks[1], isCurrent: false, now: at(6, 30)).kicker.left, "in 1 h 30 min")
+    }
+
     func testEarlierLineCountsDoneAndNotNeeded() {
         XCTAssertEqual(EarlierRow.count(done: 3, skipped: 0), "3 done")
         XCTAssertEqual(EarlierRow.count(done: 3, skipped: 1), "3 done, 1 not needed")
@@ -81,5 +137,36 @@ final class NowSummaryTests: XCTestCase {
         XCTAssertEqual(start(.later), at(18, 0))
         XCTAssertEqual(start(.tomorrow), DayKey.date(day: "2027-01-13", hour: 9, minute: 0))
         XCTAssertEqual(start(.pick, picked: at(20, 15)), at(20, 15))
+    }
+
+    /// Started late, its timer still runs past its slot: not missed.
+    @MainActor
+    func testABlockItsTimerWaitsForIsNotMissed() {
+        let late = blocks[1]
+        XCTAssertTrue(BlockCard.isMissed(late, now: at(9, 56)))
+        XCTAssertFalse(BlockCard.isMissed(late, now: at(9, 56), waits: true))
+        XCTAssertFalse(BlockCard.isMissed(blocks[2], now: at(16, 0)), "a fixed block is never missed")
+    }
+
+    @MainActor
+    func testTheRulerShowsTheDayTheClockIsIn() {
+        XCTAssertEqual(TodayView.rulerDay(shown: "2027-01-12", clock: "2027-01-13"), "2027-01-13", "past midnight")
+        XCTAssertEqual(TodayView.rulerDay(shown: "2027-01-13", clock: "2027-01-12"), "2027-01-13", "opened early")
+    }
+
+    @MainActor
+    func testOnlyTheCardThatLeftComesBack() {
+        let sight = LeadSight()
+        sight.set("a", away: true)
+        sight.set("b", away: false)
+        XCTAssertEqual(sight.awayId, "a")
+        sight.set("a", away: false)
+        XCTAssertNil(sight.awayId)
+    }
+
+    func testALongSpinCoastsLonger() {
+        XCTAssertEqual(StepDrag.coast(steps: 0), 0.28, accuracy: 0.001)
+        XCTAssertEqual(StepDrag.coast(steps: -4), 0.84, accuracy: 0.001)
+        XCTAssertEqual(StepDrag.coast(steps: 60), 1.7, accuracy: 0.001)
     }
 }

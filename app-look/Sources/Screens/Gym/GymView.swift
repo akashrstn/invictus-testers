@@ -52,7 +52,10 @@ struct GymView: View {
     @Environment(AppModel.self) private var model
     @Environment(TabBarState.self) private var tabBar
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @State private var picked: String?
+    /// The day `picked` was for: a new day opens on its own split.
+    @State private var pickedDay: String?
     @State private var route: GymRoute = .split
 
     var body: some View {
@@ -84,6 +87,8 @@ struct GymView: View {
             }
         }
         .environment(\.colorScheme, .dark)
+        .onChange(of: scenePhase, initial: true) { _, _ in turnDay(gym) }
+        .onChange(of: model.lastSyncedAt) { _, _ in turnDay(gym) }
         // The splits changed under an open exercise that is no longer among them.
         .onChange(of: isRouteLost(gym)) { _, lost in
             if lost { route = .split }
@@ -101,6 +106,13 @@ struct GymView: View {
         Binding(get: { route }, set: { next in
             withAnimation(Motion.state(reduceMotion)) { route = next }
         })
+    }
+
+    private func turnDay(_ gym: GymStore) {
+        let day = gym.today
+        if pickedDay == day { return }
+        pickedDay = day
+        picked = nil
     }
 
     private func isRouteLost(_ gym: GymStore) -> Bool {
@@ -179,7 +191,7 @@ struct GymSplitScreen: View {
             VStack(alignment: .leading, spacing: Tokens.Space.s3) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(split.name)
-                        .scaledDisplay(Tokens.Text.xxl, digits: false)
+                        .scaledDisplay(Tokens.Text.xxxl, digits: false)
                         .foregroundStyle(palette.ink)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("screen.gym")
@@ -247,7 +259,7 @@ struct GymDayStrip: View {
                         pick(split.name)
                     } label: {
                         HStack(spacing: Tokens.Space.s1) {
-                            Circle().fill(accent).frame(width: 10, height: 10)
+                            Circle().fill(on ? Tokens.Gym.on : accent).frame(width: 10, height: 10)
                             Text(split.name)
                                 .scaledFont(Tokens.Text.sm, weight: .semibold)
                                 .foregroundStyle(on ? Tokens.Gym.on : palette.ink)

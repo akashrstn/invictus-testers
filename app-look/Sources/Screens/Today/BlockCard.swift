@@ -49,7 +49,9 @@ struct BlockCard: View {
     let role: Role
     let expanded: Bool
     let now: Date
-    /// Start is the screen's primary button only when no block is current.
+    /// Its time has gone while another block runs over: it waits behind that one, and is not missed yet.
+    var waits = false
+    /// On paper, Start is the primary button only when no block is current; on a colour it always is.
     var startIsPrimary = true
     /// The block has steps to tick (RoutinesPayload.hasSteps): it shows Steps.
     var hasSteps = false
@@ -72,9 +74,12 @@ struct BlockCard: View {
         case "recipe": return "Meal"
         case "routine": return "Routine"
         case "split": return "Gym"
-        default: break
+        default: return BlockCard.kindWord(block.kind)
         }
-        switch block.kind {
+    }
+
+    static func kindWord(_ kind: String) -> String {
+        switch kind {
         case "study": return "Study"
         case "health": return "Health"
         case "free": return "Free"
@@ -87,8 +92,10 @@ struct BlockCard: View {
     private var isDone: Bool { block.state == Block.stateDone }
     private var undoTitle: String { isDone ? "Not done" : "Needed after all" }
     /// Its time has gone and he never started it.
-    private var isMissed: Bool {
-        guard block.state == Block.statePlanned, block.kind != "fixed", let end = block.end else { return false }
+    private var isMissed: Bool { BlockCard.isMissed(block, now: now, waits: waits) }
+
+    static func isMissed(_ block: Block, now: Date, waits: Bool = false) -> Bool {
+        guard !waits, block.state == Block.statePlanned, block.kind != "fixed", let end = block.end else { return false }
         return end <= now
     }
 
@@ -114,7 +121,8 @@ struct BlockCard: View {
             .accessibilityIdentifier("block.\(block.id)")
             .accessibilityLabel(block.title)
             .accessibilityValue(BlockCard.stateText(block.state))
-            .accessibilityHint(timeText.map { "\($0). " } ?? "")
+            .accessibilityHint(expanded ? "Closes it" : "Opens it")
+            .modifier(SpokenFacts(time: timeText, isMissed: isMissed))
             .modifier(SwipesAsActions())
 
             if expanded {
@@ -139,7 +147,21 @@ struct BlockCard: View {
     /// "08:00 to 09:30", read by VoiceOver with the block.
     private var timeText: String? {
         guard let start = block.start, let end = block.end else { return nil }
-        return "\(TimelineLayout.clock(start)) to \(TimelineLayout.clock(end))" + (expanded ? ", tap to close" : ", tap to open")
+        return "\(TimelineLayout.clock(start)) to \(TimelineLayout.clock(end))"
+    }
+
+    /// Read out with hints off too: when it is, and that it was missed.
+    private struct SpokenFacts: ViewModifier {
+        let time: String?
+        let isMissed: Bool
+
+        func body(content: Content) -> some View {
+            content
+                .accessibilityCustomContent(AccessibilityCustomContentKey(Text("Time"), id: "time"), time.map { Text($0) },
+                                            importance: .high)
+                .accessibilityCustomContent(AccessibilityCustomContentKey(Text("Status"), id: "status"),
+                                            isMissed ? Text("Missed") : nil, importance: .high)
+        }
     }
 
     /// "done", "not needed", "started" or "planned": what VoiceOver and the UI tests read.
@@ -175,7 +197,7 @@ struct BlockCard: View {
     }
 
     private var underTitle: String {
-        if role == .current, let item { return "\(kindText) · \(TimelineLayout.minutesLeft(item, now: now)) min left" }
+        if role == .current, let item { return "\(kindText) · \(TimelineLayout.durationText(minutes: TimelineLayout.minutesLeft(item, now: now))) left" }
         return block.start == nil ? kindText : "\(kindText) · \(TimelineLayout.durationText(minutes: block.minutes))"
     }
 
@@ -213,7 +235,7 @@ struct BlockCard: View {
     private var details: some View {
         VStack(alignment: .leading, spacing: Tokens.Space.s3) {
             if role == .current, let item = item {
-                Text("\(TimelineLayout.minutesLeft(item, now: now)) min left, until \(TimelineLayout.clock(item.end))")
+                Text("\(TimelineLayout.durationText(minutes: TimelineLayout.minutesLeft(item, now: now))) left, until \(TimelineLayout.clock(item.end))")
                     .scaledFont(Tokens.Text.sm, weight: .semibold)
                     .monospacedDigit()
                     .foregroundStyle(ink)
@@ -227,20 +249,20 @@ struct BlockCard: View {
             }
             if hasSteps || block.linkType == "routine" {
                 Button("Steps") { actions.openRoutine(block.id) }
-                    .buttonStyle(OnFillButtonStyle(area: block.isFinished ? .neutral : block.area, primary: false))
+                    .buttonStyle(OnFillButtonStyle(area: isSolid ? block.area : .neutral, primary: false))
                     .accessibilityIdentifier("block.\(block.id).steps")
                     .accessibilityLabel("Steps: \(block.title)")
             }
-            buttons
+            if block.isFinished || block.canBeDone(at: now) { buttons }
         }
     }
 
     /// Start (or Open timer) and Done (a fixed block only Done); a finished block has the way back. Rescheduling and "not
     /// needed" are swipes on the card (SwipeCard). Two per row with labels that never shrink; one
-    /// per row at the largest text sizes. A fixed block has no timer, so only Done.
+    /// per row at the largest text sizes. A fixed block has no timer, so only Done, once it has begun.
     @ViewBuilder
     private var buttons: some View {
-        let area = block.isFinished ? BlockArea.neutral : block.area
+        let area = isSolid ? block.area : BlockArea.neutral
         if block.isFinished {
             Button(undoTitle) { actions.undo(block.id) }
                 .buttonStyle(OnFillButtonStyle(area: .neutral, primary: false))
@@ -260,12 +282,15 @@ struct BlockCard: View {
                             .accessibilityIdentifier("block.\(block.id).timer")
                     } else {
                         Button("Start") { actions.start(block.id) }
-                            .buttonStyle(OnFillButtonStyle(area: area, primary: startIsPrimary))
+                            .buttonStyle(OnFillButtonStyle(area: area, primary: startIsPrimary || isSolid))
                             .accessibilityIdentifier("block.\(block.id).start")
                     }
                     // N12: a meal block's Done reads "Ate it" (it also marks the meal plan).
                     let doneTitle = block.linkType == "recipe" ? "Ate it" : "Done"
-                    Button(doneTitle) { actions.done(block.id) }
+                    Button(doneTitle) {
+                        Haptics.play(.done)
+                        actions.done(block.id)
+                    }
                         .buttonStyle(OnFillButtonStyle(area: area, primary: false))
                         .accessibilityIdentifier("block.\(block.id).done")
                         .accessibilityLabel("\(doneTitle): \(block.title)")

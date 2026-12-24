@@ -36,7 +36,7 @@ enum CaptureStart: String, CaseIterable, Identifiable {
 /// Works during the 22:00 lock too: the + stays over the night screen.
 struct CaptureSheet: View {
     /// What he chose in the + menu; nil (the Action button, Control Centre) opens on a thought.
-    var start: CaptureStart?
+    let start: CaptureStart?
 
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -47,11 +47,11 @@ struct CaptureSheet: View {
     @Query private var settings: [Setting]
     @Query private var dayRows: [DaySetting]
 
-    @State private var kind: CaptureKind = .thought
+    @State private var kind: CaptureKind
     @State private var draft = WhenDraft(now: AppClock.now())
     /// Something went onto a day from this sheet, so its toast shows here and Done is offered.
     @State private var hasAdded = false
-    @State private var detent: PresentationDetent = .medium
+    @State private var detent: PresentationDetent
     @State private var text = ""
     @State private var area: String?
     @State private var photo: PhotosPickerItem?
@@ -59,6 +59,13 @@ struct CaptureSheet: View {
     @State private var loadingPhoto = false
     @State private var showingWhatToEat = false
     @FocusState private var textFocused: Bool
+
+    /// It comes up as what it is: set only once it showed, it opened as a thought and then changed.
+    init(start: CaptureStart? = nil) {
+        self.start = start
+        _kind = State(initialValue: start == .task ? .task : start == .image ? .photo : .thought)
+        _detent = State(initialValue: start == .task ? .large : .medium)
+    }
 
     private var palette: Tokens.Palette { Tokens.Palette.for(scheme) }
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -112,11 +119,6 @@ struct CaptureSheet: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(palette.paper.ignoresSafeArea())
         .onAppear {
-            switch start {
-            case .task: kind = .task
-            case .image: kind = .photo
-            default: break
-            }
             if kind != .photo { textFocused = true }
         }
         .onChange(of: text) { readWords() }
@@ -253,10 +255,7 @@ struct CaptureSheet: View {
             if let landing { landingLines(landing) }
             // Add has nothing to do until he types again, so the toast takes its place.
             if hasAdded, trimmed.isEmpty, let toast = model.undo.toast {
-                ToastLine(text: toast.line, id: "capture.added", actionTitle: toast.canUndo ? "Undo" : nil) {
-                    Haptics.play(.undo)
-                    model.undo.undo()
-                }
+                ToastLine(text: toast.line, id: "capture.added", actionTitle: toast.canUndo ? "Undo" : nil, action: { model.undo.press(toast.id) })
             } else {
                 saveButton(landing == nil ? "Save" : "Add", enabled: !trimmed.isEmpty && landing?.fits != false)
             }
@@ -300,7 +299,7 @@ struct CaptureSheet: View {
         }
         Haptics.play(.drop)
         let app = model
-        app.undo.show(QuickWhen.added(title, start: start, today: openDay), about: title) { app.engine?.takeBack(added) }
+        app.undo.show(QuickWhen.added(title, start: start, today: openDay), about: added.blockId) { app.engine?.takeBack(added) }
         hasAdded = true
         draft.added()
         text = ""
@@ -391,37 +390,17 @@ struct CaptureSheet: View {
 
     private var areaChips: some View {
         VStack(alignment: .leading, spacing: Tokens.Space.s2) {
-            Text(areaTitle)
-                .scaledFont(Tokens.Text.sm, weight: .semibold)
-                .foregroundStyle(palette.muted)
-            HStack(spacing: Tokens.Space.s2) {
-                ForEach(SmallTaskRules.areas, id: \.self) { name in
-                    let selected = area == name
-                    Button {
-                        area = selected ? nil : name
-                    } label: {
-                        Text(name)
-                            .scaledFont(Tokens.Text.sm, weight: .semibold)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                            .foregroundStyle(selected ? palette.buttonInk : palette.ink)
-                            .padding(.horizontal, Tokens.Space.s2)
-                            .frame(maxWidth: .infinity, minHeight: Tokens.Size.target)
-                            .background(Capsule().fill(selected ? palette.button : palette.ink.opacity(Tokens.Alpha.wash)))
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                    .accessibilityIdentifier("capture.area.\(name)")
-                }
+            HStack {
+                Text("Area")
+                    .fontWeight(.semibold)
+                Spacer(minLength: Tokens.Space.s2)
+                Text("Optional")
             }
+            .scaledFont(Tokens.Text.sm)
+            .foregroundStyle(palette.muted)
+            .accessibilityElement(children: .combine)
+            AreaChips(area: $area) { "capture.area.\($0)" }
         }
-    }
-
-    /// With a time it goes to the to-do list either way; without one the area decides.
-    private var areaTitle: String {
-        if canPlace, draft.when != .none { return "Area (optional)" }
-        return area == nil ? "Area (or leave it for the review inbox)" : "Area"
     }
 
     private var photoChoices: some View {

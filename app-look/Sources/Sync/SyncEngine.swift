@@ -25,11 +25,26 @@ final class SyncEngine {
 
     let queue: ActionQueue
 
+    /// The review inbox without what he has already dealt with here: the list, and every count of it.
+    var toSort: [ReviewEntry] {
+        let choices = queue.reviewChoices
+        return night.reviewItems.filter { !choices.covers($0) }
+    }
+
+    /// What was sorted on its own, without the ones he has undone here.
+    var sortedAlone: [SortedCapture] {
+        let choices = queue.reviewChoices
+        return night.sorted.filter { !choices.undone.contains($0.id) }
+    }
+
     /// One line for the screen when the server dropped an action. The screen clears it.
     var notice: String? {
         get { queue.notice }
         set { queue.notice = newValue }
     }
+
+    /// The notice is in front of him: from now on it may clear itself.
+    func noticeSeen() { queue.noticeSeen() }
 
     private let context: ModelContext
     /// Kept so the store outlives its context: a context whose container is gone crashes.
@@ -86,7 +101,11 @@ final class SyncEngine {
             rerun = false
             pendingForce = false
             pendingFull = false
-            await syncOnce(force: passForce, full: passFull)
+            // In a task of its own: locking the phone cancels the one that asked, and a request cut off
+            // half way read as offline.
+            await Task { [passForce, passFull] in
+                await self.syncOnce(force: passForce, full: passFull)
+            }.value
             // A rerun carries what the call made meanwhile asked for (a pull to refresh is full).
             passForce = pendingForce
             passFull = pendingFull
@@ -133,6 +152,8 @@ final class SyncEngine {
             syncFailed = false
             needsPairing = false
             onSynced?()
+        } catch is CancellationError {
+            // Says nothing about the network or the server.
         } catch {
             switch error as? APIError {
             case .some(.offline): isOffline = true
@@ -452,6 +473,7 @@ final class SyncEngine {
         lastSyncedAt = moment
         // Only now: a store that saves something of its own must not save half an answer.
         if night != nightNow { night = nightNow }
+        queue.reviewListArrived()
         if let gym = response.gym { onGym?(gym) }
         if let routines = response.routines { onRoutines?(routines) }
         if let meals = response.meals { onMeals?(meals) }
@@ -547,7 +569,7 @@ final class SyncEngine {
         }
     }
 
-    /// Call when scenePhase leaves active: stops the 5 minute timer.
+    /// Call when scenePhase leaves active: stops the 5 minute timer. A sync under way finishes.
     func sceneBecameInactive() {
         timerTask?.cancel()
         timerTask = nil
