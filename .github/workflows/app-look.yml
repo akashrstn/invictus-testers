@@ -119,19 +119,21 @@ jobs:
           [ "$st" = 0 ] || { context build/build.log; exit 1; }
           export TEST_RUNNER_PERF=1
           xcodebuild test-without-building -project Invictus.xcodeproj -scheme Invictus -destination "$DEST" -derivedDataPath build/DD \
-            -only-testing:InvictusUITests/NightUITests/testDbgBare -only-testing:InvictusUITests/NightUITests/testDbgNodeck -only-testing:InvictusUITests/NightUITests/testDbgNotimes -only-testing:InvictusUITests/NightUITests/testDbgNotoast -only-testing:InvictusUITests/NightUITests/testDbgNoslide -only-testing:InvictusUITests/NightUITests/testDbgNotray -only-testing:InvictusUITests/NightUITests/testDbgNogest \
+            -only-testing:InvictusUITests/NightUITests/testDbgNodeck -only-testing:InvictusUITests/NightUITests/testDbgNotimes -only-testing:InvictusUITests/NightUITests/testDbgNotoast -only-testing:InvictusUITests/NightUITests/testDbgNoslide -only-testing:InvictusUITests/NightUITests/testDbgOnlydeck -only-testing:InvictusUITests/NightUITests/testDbgOnlytimes -only-testing:InvictusUITests/NightUITests/testDbgOnlytoast -only-testing:InvictusUITests/NightUITests/testDbgOnlyslide -only-testing:InvictusUITests/NightUITests/testDbgOnlytray \
             CODE_SIGNING_ALLOWED=NO > build/test.log 2>&1 || st=$?
-          cat /tmp/dbg.log | clean | tail -n 500
-          grep -a PROBE build/test.log | clean
-          grep -a -A3 PROBE build/test.log | clean | head -40
-          grep -a -B90 'screen missing' build/test.log | clean | head -5
+          grep -a "action\|tap" /tmp/dbg.log | clean
+          grep -a "PROBE" build/test.log | clean
+          sleep 5
           show < build/test.log || true
           [ "$st" = 0 ] || context build/test.log
+          sleep 10
           exit $st
 
       - name: Screenshots in the log
         if: always()
         run: |
+          grep -a "action\|tap" /tmp/dbg.log | cut -c1-200
+          grep -a "PROBE" build/test.log | cut -c1-200
           mkdir -p build/jpg
           find build/snapshots -name "*.png" | sort | while read -r f; do
             name=$(echo "${f#build/snapshots/}" | tr '/' '_' | sed 's/\.png$//')

@@ -6,7 +6,10 @@ enum Dbg {
     static let path = ProcessInfo.processInfo.environment["DBG_LOG"]
     static let variant = ProcessInfo.processInfo.environment["DBG_VARIANT"] ?? ""
 
-    static func off(_ part: String) -> Bool { variant == "no" + part || variant == "bare" }
+    static func off(_ part: String) -> Bool {
+        if variant.hasPrefix("only") { return variant != "only" + part }
+        return variant == "no" + part || variant == "bare"
+    }
 
     static func log(_ line: String) {
         guard let path else { return }
@@ -40,7 +43,7 @@ extension UIWindow {
             Dbg.log("touch \(touch.phase.rawValue) at \(Int(p.x)),\(Int(p.y)) window \(Dbg.name(self)) view \(Dbg.name(touch.view))")
             if touch.phase == .began {
                 var view = touch.view
-                while let v = view {
+                while let v = view, variant == "deep" {
                     let f = v.convert(v.bounds, to: nil)
                     Dbg.log("   \(Dbg.name(v)) \(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))x\(Int(f.height)) on=\(v.isUserInteractionEnabled) gr=\((v.gestureRecognizers ?? []).map { "\(String(describing: type(of: $0)).prefix(40)):\($0.state.rawValue):\($0.isEnabled ? 1 : 0)" }.joined(separator: ","))")
                     view = v.superview
