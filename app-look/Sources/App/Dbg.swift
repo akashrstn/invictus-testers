@@ -43,7 +43,7 @@ extension UIWindow {
             Dbg.log("touch \(touch.phase.rawValue) at \(Int(p.x)),\(Int(p.y)) window \(Dbg.name(self)) view \(Dbg.name(touch.view))")
             if touch.phase == .began {
                 var view = touch.view
-                while let v = view, variant == "deep" {
+                while let v = view, Dbg.variant == "deep" {
                     let f = v.convert(v.bounds, to: nil)
                     Dbg.log("   \(Dbg.name(v)) \(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))x\(Int(f.height)) on=\(v.isUserInteractionEnabled) gr=\((v.gestureRecognizers ?? []).map { "\(String(describing: type(of: $0)).prefix(40)):\($0.state.rawValue):\($0.isEnabled ? 1 : 0)" }.joined(separator: ","))")
                     view = v.superview
