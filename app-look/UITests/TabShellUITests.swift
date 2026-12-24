@@ -75,9 +75,9 @@ final class TabShellUITests: XCTestCase {
         save.tap()
 
         let toast = app.descendants(matching: .any)["capture.toast"]
-        XCTAssertTrue(toast.waitForExistence(timeout: 20))
+        // Straight to the button: the message goes after 10 seconds, and a slow Mac took 8 over one look.
         let undo = app.buttons["capture.toast.action"]
-        XCTAssertTrue(undo.exists)
+        XCTAssertTrue(undo.waitForExistence(timeout: 20))
         undo.tap()
         // The thought waits with the 4 things the fixture has to sort: only Undo puts it there.
         expectation(for: NSPredicate(format: "exists == true AND label BEGINSWITH '5 things to sort'"),
@@ -124,7 +124,7 @@ final class TabShellUITests: XCTestCase {
     /// Swiped away before Save, the words are there when the sheet opens again.
     func testTypedTextIsThereWhenTheSheetOpensAgain() {
         let app = XCUIApplication()
-        app.launchArguments = ["-fixtureServer", "-resetState"]
+        app.launchArguments = ["-fixtureServer", "-resetState", "-fixtureClock", "11:00"]
         app.launch()
         XCTAssertTrue(app.buttons["plus"].waitForExistence(timeout: 20))
         TodayUITests.openAdd("task", in: app)
