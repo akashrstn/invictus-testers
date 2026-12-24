@@ -560,28 +560,45 @@ struct ToastLine: View {
     var body: some View {
         let palette = Tokens.Palette.for(scheme)
         HStack(spacing: Tokens.Space.s3) {
-            Text(text)
-                .scaledFont(Tokens.Text.md, weight: .semibold)
-                .foregroundStyle(palette.buttonInk)
-                .lineLimit(2)
-                .accessibilityIdentifier(id)
-                .accessibilityActions {
-                    if let onShowAll { Button("Show all messages", action: onShowAll) }
-                }
+            // Only when there is something to show: an empty list of actions here kept Undo from being
+            // pressed in Plan tomorrow.
+            if let onShowAll {
+                words(palette).accessibilityAction(named: "Show all messages", onShowAll)
+            } else if Dbg.variant == "acc" {
+                words(palette).accessibilityActions { if let onShowAll { Button("Show all messages", action: onShowAll) } }
+            } else {
+                words(palette)
+            }
             Spacer(minLength: 0)
             if let actionTitle {
+                if Dbg.variant == "nostyle" {
+                    Button(actionTitle, action: action).foregroundStyle(palette.buttonInk)
+                        .frame(minWidth: 44, minHeight: 44).accessibilityIdentifier(id + ".action")
+                } else if Dbg.variant == "nofont" {
+                    Button(actionTitle, action: action).foregroundStyle(palette.buttonInk)
+                        .buttonStyle(TextButtonStyle()).accessibilityIdentifier(id + ".action")
+                } else {
                 Button(actionTitle, action: action)
                     .scaledFont(Tokens.Text.md, weight: .semibold)
                     .foregroundStyle(palette.buttonInk)
                     .buttonStyle(TextButtonStyle())
                     .accessibilityIdentifier(id + ".action")
+                }
             }
         }
         .padding(.horizontal, Tokens.Space.s4)
         .frame(minHeight: Tokens.Size.control)
         .padding(.vertical, Tokens.Space.s1)
         .background(RoundedRectangle(cornerRadius: Tokens.Radius.sheet, style: .continuous).fill(palette.button))
-        .shadow(color: Color.black.opacity(0.12), radius: 12, x: 0, y: 4)
+        .shadow(color: Color.black.opacity(Dbg.variant == "noshadow" ? 0 : 0.12), radius: Dbg.variant == "noshadow" ? 0 : 12, x: 0, y: 4)
+    }
+
+    private func words(_ palette: Tokens.Palette) -> some View {
+        Text(text)
+            .scaledFont(Tokens.Text.md, weight: .semibold)
+            .foregroundStyle(palette.buttonInk)
+            .lineLimit(2)
+            .accessibilityIdentifier(id)
     }
 }
 

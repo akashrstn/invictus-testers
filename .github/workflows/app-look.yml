@@ -119,7 +119,7 @@ jobs:
           [ "$st" = 0 ] || { context build/build.log; exit 1; }
           export TEST_RUNNER_PERF=1
           xcodebuild test-without-building -project Invictus.xcodeproj -scheme Invictus -destination "$DEST" -derivedDataPath build/DD \
-            -only-testing:InvictusUITests/NightUITests/testDbgNodeck -only-testing:InvictusUITests/NightUITests/testDbgNotimes -only-testing:InvictusUITests/NightUITests/testDbgNotoast -only-testing:InvictusUITests/NightUITests/testDbgNoslide -only-testing:InvictusUITests/NightUITests/testDbgOnlydeck -only-testing:InvictusUITests/NightUITests/testDbgOnlytimes -only-testing:InvictusUITests/NightUITests/testDbgOnlytoast -only-testing:InvictusUITests/NightUITests/testDbgOnlyslide -only-testing:InvictusUITests/NightUITests/testDbgOnlytray \
+            -only-testing:InvictusUITests/NightUITests/testDbgFixed -only-testing:InvictusUITests/NightUITests/testDbgAcc -only-testing:InvictusUITests/NightUITests/testDbgNostyle -only-testing:InvictusUITests/NightUITests/testDbgNofont -only-testing:InvictusUITests/NightUITests/testDbgNoshadow -only-testing:InvictusUITests/NightUITests/testDbgNoid -only-testing:InvictusUITests/NightUITests/testUndoPutsAToDoBack \
             CODE_SIGNING_ALLOWED=NO > build/test.log 2>&1 || st=$?
           grep -a "action\|tap" /tmp/dbg.log | clean
           grep -a "PROBE" build/test.log | clean
