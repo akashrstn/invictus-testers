@@ -24,13 +24,10 @@ struct YouView: View {
                         .toolbarVisibility(.visible, for: .navigationBar)
                 }
         }
-        // Asks for fresh minutes when the page opens and after each sync while it is open, at most
-        // once a minute. In a task of its own, so a sync that lands (or closing the page) halfway
-        // does not cancel the one request and read as a server that cannot be reached.
-        .task(id: model.lastSyncedAt) {
-            let goals = model.goals
-            await Task { await goals.refresh() }.value
-        }
+        // Asks for fresh minutes when the page opens and after each sync while it is open. One that
+        // comes seconds after the last answer waits instead of being skipped, so a block ticked
+        // just before still moves its goal.
+        .task(id: model.lastSyncedAt) { await model.goals.refreshWhenDue() }
     }
 }
 
@@ -72,7 +69,7 @@ struct YouPage: View {
             Button("Done", action: onDone)
                 .scaledFont(Tokens.Text.md, weight: .semibold)
                 .foregroundStyle(palette.ink)
-                .frame(minWidth: Tokens.Size.target, minHeight: Tokens.Size.target)
+                .buttonStyle(TextButtonStyle())
                 .accessibilityIdentifier("you.done")
         }
     }

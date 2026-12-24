@@ -23,17 +23,38 @@ final class TodayUITests: XCTestCase {
         }
     }
 
-    /// Swipes up until the element can be tapped and sits clear of the floating tab bar and +,
-    /// a few times at most, then lets the scroll settle (a tap during a fling only stops it).
+    /// Swipes until the element can be tapped and sits clear of the floating tab bar and +, down for
+    /// one above the screen, a few times at most, then lets the scroll settle (a tap during a fling
+    /// only stops it).
     static func scrollTo(_ element: XCUIElement, in app: XCUIApplication, above foot: CGFloat = 150) {
         let bottom = app.windows.firstMatch.frame.maxY
-        func clear() -> Bool { element.isHittable && element.frame.maxY < bottom - foot }
+        // A tap under the clock goes to the status bar, which scrolls the page to its top.
+        let top: CGFloat = 62
+        func clear() -> Bool {
+            element.isHittable && element.frame.maxY < bottom - foot && element.frame.minY >= top
+        }
         var tries = 0
         while !clear() && tries < 8 {
-            app.swipeUp(velocity: .slow)
+            if element.exists && element.frame.minY < top {
+                app.swipeDown(velocity: .slow)
+            } else {
+                app.swipeUp(velocity: .slow)
+            }
             tries += 1
         }
         Thread.sleep(forTimeInterval: 1.0)
+    }
+
+    /// What the screen held when a test failed: a picture, and the tree under the words the CI summary
+    /// looks for.
+    static func report(_ what: String, in app: XCUIApplication) {
+        let tree = app.debugDescription.split(separator: "\n").filter { $0.contains("identifier") }
+        print("screen missing: \(what)\n\(tree.prefix(95).joined(separator: "\n"))")
+        guard let folder = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"], !folder.isEmpty else { return }
+        let directory = URL(fileURLWithPath: folder, isDirectory: true).appendingPathComponent("ui", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let name = "fail-" + what.prefix(24).map { $0.isLetter ? String($0) : "-" }.joined()
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: directory.appendingPathComponent(name + ".png"))
     }
 
     /// The + and one row of its menu: "task", "thought", "image" or "eat".

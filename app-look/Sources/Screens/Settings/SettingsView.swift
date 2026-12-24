@@ -39,7 +39,7 @@ struct SettingsView: View {
                         Button("Done", action: onDone)
                             .scaledFont(Tokens.Text.md, weight: .semibold)
                             .foregroundStyle(palette.ink)
-                            .frame(minWidth: Tokens.Size.target, minHeight: Tokens.Size.target)
+                            .buttonStyle(TextButtonStyle())
                             .accessibilityIdentifier("settings.done")
                     }
                 }
@@ -231,7 +231,7 @@ struct SignatureCard: View {
         let palette = Tokens.Palette.for(scheme)
         let days = clock.daysLeft(now: now)
         let warning = clock.isWarning(now: now)
-        let accent = warning ? Tokens.warning : palette.ink
+        let accent = warning ? Tokens.warningText(scheme) : palette.ink
         VStack(alignment: .leading, spacing: Tokens.Space.s3) {
             HStack(alignment: .firstTextBaseline, spacing: Tokens.Space.s2) {
                 Text("\(days)")

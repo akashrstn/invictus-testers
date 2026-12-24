@@ -82,9 +82,12 @@ struct CaptureSheet: View {
             VStack(alignment: .leading, spacing: Tokens.Space.s4) {
                 header
                 // N12: the next planned meal, or what the Pantry can make.
-                Button("What should I eat?") { textFocused = false; showingWhatToEat = true }
-                    .buttonStyle(PillButtonStyle(primary: false))
-                    .accessibilityIdentifier("capture.whattoeat")
+                // The + menu has its own row for it.
+                if start == nil {
+                    Button("What should I eat?") { textFocused = false; showingWhatToEat = true }
+                        .buttonStyle(PillButtonStyle(primary: false))
+                        .accessibilityIdentifier("capture.whattoeat")
+                }
                 kindSwitch
                 if kind == .photo {
                     photoChoices
@@ -231,11 +234,9 @@ struct CaptureSheet: View {
                 .accessibilityIdentifier("capture.words")
             Spacer(minLength: 0)
             Button("Keep as typed") { draft.keepAsTyped() }
-                .buttonStyle(.plain)
                 .scaledFont(Tokens.Text.sm, weight: .semibold)
                 .foregroundStyle(palette.ink)
-                .frame(minHeight: Tokens.Size.target)
-                .contentShape(Rectangle())
+                .buttonStyle(TextButtonStyle())
                 .accessibilityIdentifier("capture.words.keep")
         }
     }
@@ -319,11 +320,9 @@ struct CaptureSheet: View {
             Spacer(minLength: 0)
             if hasAdded {
                 Button("Done") { dismiss() }
-                    .buttonStyle(.plain)
                     .scaledFont(Tokens.Text.md, weight: .semibold)
                     .foregroundStyle(palette.ink)
-                    .frame(minWidth: Tokens.Size.target, minHeight: Tokens.Size.target)
-                    .contentShape(Rectangle())
+                    .buttonStyle(TextButtonStyle())
                     .accessibilityIdentifier("capture.done")
             }
         }

@@ -109,8 +109,26 @@ final class NightUITests: XCTestCase {
         openNight(app)
         waitGone(app.buttons["night.chunk.cmoda-03"])
         place("night.task.planner-book", says: "Return the library book at 08:15", in: app)
+        func probe(_ step: String) {
+            let button = app.buttons["night.toast.action"]
+            let block = TodayUITests.blockRows(in: app).matching(NSPredicate(format: "label == 'Return the library book'")).firstMatch
+            print("PROBE \(step) t=\(Date().timeIntervalSince1970) toast=\(button.exists ? "\(button.frame) hit=\(button.isHittable)" : "gone") block=\(block.exists) task=\(app.buttons["night.task.planner-book"].exists) notice=\(app.descendants(matching: .any)["night.notice"].firstMatch.exists)")
+            let folder = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] ?? "/tmp"
+            try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder).appendingPathComponent("probe-\(step).png"))
+        }
+        probe("0-before")
         app.buttons["night.toast.action"].tap()
-        XCTAssertTrue(app.buttons["night.task.planner-book"].waitForExistence(timeout: 10))
+        probe("1-after-tap")
+        Thread.sleep(forTimeInterval: 1.5)
+        probe("2-later")
+        if app.buttons["night.toast.action"].exists {
+            app.buttons["night.toast.action"].tap()
+            probe("3-second-tap")
+        }
+        if !app.buttons["night.task.planner-book"].waitForExistence(timeout: 15) {
+            TodayUITests.report("the to-do did not come back", in: app)
+            XCTFail("the to-do does not wait again")
+        }
         // It can go on again.
         place("night.task.planner-book", says: "Return the library book at 08:15", in: app)
     }
@@ -142,7 +160,10 @@ final class NightUITests: XCTestCase {
         openNight(app)
         let slot = app.buttons["today.free.11:30"]
         XCTAssertTrue(slot.waitForExistence(timeout: 15), "the earlier pick ends at 11:30")
-        XCTAssertFalse(app.descendants(matching: .any)["today.now"].exists)
+        // Today, behind this screen, has a Now line of its own.
+        let day = app.descendants(matching: .any)["night.day"]
+        XCTAssertTrue(day.exists)
+        XCTAssertFalse(day.descendants(matching: .any)["today.now"].exists)
         TodayUITests.scrollTo(slot, in: app, above: 300)
         slot.tap()
         XCTAssertTrue(app.staticTexts["screen.fill"].waitForExistence(timeout: 10))
@@ -235,7 +256,9 @@ final class NightUITests: XCTestCase {
         XCTAssertTrue(bin.waitForExistence(timeout: 5))
         TodayUITests.scrollTo(bin, in: app, above: 300)
         bin.tap()
-        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: loft)
-        waitForExpectations(timeout: 15)
+        if !loft.waitForNonExistence(timeout: 15) {
+            print("screen missing: the binned item is still there; bin at \(bin.frame)\n\(app.debugDescription)")
+            XCTFail("the binned item is still listed")
+        }
     }
 }

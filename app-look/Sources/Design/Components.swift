@@ -239,6 +239,32 @@ extension View {
     }
 }
 
+/// A button that is only a word (Done, Close, Undo), pressable over the full touch size. A frame set
+/// around such a button does not count: only the word itself would take the press.
+struct TextButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .frame(minWidth: Tokens.Size.target, minHeight: Tokens.Size.target)
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+extension View {
+    /// Paper behind the clock and a short fade under it, so a page never scrolls through the time.
+    func statusBarPaper(_ paper: Color) -> some View {
+        overlay(alignment: .top) {
+            VStack(spacing: 0) {
+                paper.ignoresSafeArea(edges: .top).frame(height: 0)
+                LinearGradient(colors: [paper, paper.opacity(0)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 14)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+}
+
 // MARK: - Motion
 
 /// One shared set of motion, so everything in the app feels like one material: a press answers in
@@ -258,6 +284,19 @@ enum Motion {
     static func screen(_ reduce: Bool) -> Animation { reduce ? fade : .timingCurve(curve, duration: Tokens.Duration.long) }
     /// Something moves to a new place, by itself or let go by a finger.
     static func settle(_ reduce: Bool) -> Animation { reduce ? fade : .spring(duration: settleDuration, bounce: 0.2) }
+    /// The same spring, carrying on at the finger's speed. `speed` is points a second towards the
+    /// target and `distance` the points left; without this the screen stops dead at release.
+    static func settle(_ reduce: Bool, speed: CGFloat, distance: CGFloat) -> Animation {
+        if reduce { return settle(true) }
+        return .interpolatingSpring(duration: settleDuration, bounce: 0,
+                                    initialVelocity: relativeSpeed(speed, distance: distance))
+    }
+    /// A spring takes its speed as a share of the distance left. Held to 0...12, so a hard flick
+    /// near the end does not shoot past.
+    static func relativeSpeed(_ speed: CGFloat, distance: CGFloat) -> Double {
+        guard distance > 1 else { return 0 }
+        return Double(min(max(speed / distance, 0), 12))
+    }
 }
 
 /// One haptic per meaning. Short, never on scroll. Off when `Haptics.enabledKey` is false.

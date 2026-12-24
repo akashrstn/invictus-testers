@@ -33,7 +33,7 @@ struct MoneyView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(palette.paper.ignoresSafeArea())
         // Each sync (and the first one at launch) asks for fresh totals, at most once a minute.
-        .task(id: model.lastSyncedAt) { await model.money.refresh() }
+        .task(id: model.lastSyncedAt) { await model.money.refreshWhenDue() }
     }
 }
 
@@ -63,6 +63,11 @@ struct MoneyTimelinePage: View {
                         .scaledFont(Tokens.Text.md)
                         .foregroundStyle(palette.muted)
                         .accessibilityIdentifier("money.empty")
+                    if store.lastFailed {
+                        Button("Try again") { Task { await store.refresh(force: true) } }
+                            .buttonStyle(PillButtonStyle(primary: false))
+                            .accessibilityIdentifier("money.retry")
+                    }
                 }
             }
             .padding(Tokens.Space.s4)
@@ -70,6 +75,9 @@ struct MoneyTimelinePage: View {
             .padding(.bottom, 160)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .statusBarPaper(palette.paper)
+        // In a task of its own: SwiftUI cancels the pull's task when the list redraws.
+        .refreshable { await Task { await store.refresh(force: true) }.value }
     }
 
     @ViewBuilder
@@ -88,15 +96,17 @@ struct MoneyTimelinePage: View {
                     .minimumScaleFactor(0.6)
                     .accessibilityIdentifier("money.total")
                 Spacer(minLength: Tokens.Space.s2)
-                Button("Accounts", action: openAccounts)
-                    .scaledFont(Tokens.Text.md, weight: .semibold)
-                    .foregroundStyle(palette.ink)
-                    .padding(.horizontal, Tokens.Space.s4)
-                    .frame(minHeight: Tokens.Size.control)
-                    .background(Capsule().fill(palette.ink.opacity(Tokens.Alpha.wash)))
-                    .contentShape(Capsule())
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("money.accounts")
+                Button(action: openAccounts) {
+                    Text("Accounts")
+                        .scaledFont(Tokens.Text.md, weight: .semibold)
+                        .foregroundStyle(palette.ink)
+                        .padding(.horizontal, Tokens.Space.s4)
+                        .frame(minHeight: Tokens.Size.control)
+                        .background(Capsule().fill(palette.ink.opacity(Tokens.Alpha.wash)))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(PressableStyle())
+                .accessibilityIdentifier("money.accounts")
             }
             Text(updatedLine(payload))
                 .scaledFont(Tokens.Text.sm)
@@ -159,6 +169,12 @@ struct MoneyTimelinePage: View {
                         .foregroundStyle(palette.muted)
                         .accessibilityIdentifier("money.saved")
                 }
+                if let old = MoneyFormat.lastRead(payload.spaces?.at, fetchedAt: store.fetchedAt, now: AppClock.now()) {
+                    Text("Spaces \(old)")
+                        .scaledFont(Tokens.Text.sm)
+                        .foregroundStyle(palette.muted)
+                        .accessibilityIdentifier("money.spaces.read")
+                }
                 ForEach(Array(items.enumerated()), id: \.offset) { index, space in
                     HStack(spacing: Tokens.Space.s2) {
                         Text(space.name)
@@ -185,7 +201,12 @@ struct MoneyTimelinePage: View {
 
     private func updatedLine(_ payload: MoneyPayload) -> String {
         var parts = MoneyTimelinePage.detail(payload)
-        if let at = store.fetchedAt { parts.append(MoneyFormat.updated(at, now: AppClock.now())) }
+        if let old = MoneyFormat.lastRead(payload.balance?.at, fetchedAt: store.fetchedAt, now: AppClock.now()) {
+            // The server's own reading is older than this fetch: its time is the true one.
+            parts.append("Balance \(old)")
+        } else if let at = store.fetchedAt {
+            parts.append(MoneyFormat.updated(at, now: AppClock.now()))
+        }
         return parts.joined(separator: " · ")
     }
 
@@ -344,6 +365,7 @@ struct MoneyAccountsPage: View {
             .padding(.bottom, 160)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .statusBarPaper(palette.paper)
     }
 
     private func card<Content: View>(_ palette: Tokens.Palette, @ViewBuilder _ content: () -> Content) -> some View {
