@@ -151,7 +151,30 @@ struct NightView: View {
 
     /// Always in reach. The shell's own undo line is behind this screen when Today opened it, so
     /// the line shows here.
-    private var foot: some View {
+    @ViewBuilder private var foot: some View {
+        let _ = Dbg.log("foot body")
+        if Dbg.variant == "mainfoot" { mainFoot } else { newFoot }
+    }
+
+    private var mainFoot: some View {
+        VStack(spacing: Tokens.Space.s2) {
+            if let toast = model.undo.toast {
+                ToastLine(text: toast.line, id: "night.toast", actionTitle: toast.canUndo ? "Undo" : nil) {
+                    Dbg.log("undo action")
+                    Haptics.play(.undo)
+                    model.undo.undo()
+                }
+                .id(toast.id)
+                .transition(.opacity)
+            }
+            Button("Done planning", action: finish).buttonStyle(PillButtonStyle())
+        }
+        .padding(.horizontal, Tokens.Space.s4)
+        .padding(.vertical, Tokens.Space.s2)
+        .background(palette.paper.ignoresSafeArea(edges: .bottom))
+    }
+
+    private var newFoot: some View {
         VStack(spacing: Tokens.Space.s2) {
             if let toast = model.undo.toast, Dbg.off("toast") {
                 HStack {
@@ -161,6 +184,26 @@ struct NightView: View {
                         .foregroundStyle(palette.buttonInk).frame(minWidth: 44, minHeight: 44).accessibilityIdentifier("night.toast.action")
                 }
                 .background(Color.black)
+            } else if let toast = model.undo.toast, ["a", "b"].contains(Dbg.variant) {
+                let bar = HStack {
+                    Text(toast.line).foregroundStyle(palette.buttonInk).accessibilityIdentifier("night.toast")
+                    Spacer()
+                    Button("Undo") { Dbg.log("undo action"); model.undo.undo() }
+                        .foregroundStyle(palette.buttonInk).frame(minWidth: 44, minHeight: 44).accessibilityIdentifier("night.toast.action")
+                }
+                .padding(.horizontal, 16).frame(minHeight: Tokens.Size.control).padding(.vertical, 4)
+                .background(Color.black)
+                if Dbg.variant == "a" {
+                    bar.padding(.horizontal, Tokens.Space.s4)
+                } else {
+                    bar.id(toast.id).padding(.horizontal, Tokens.Space.s4)
+                        .transition(.offset(y: 12).combined(with: .opacity))
+                }
+            } else if let toast = model.undo.toast, Dbg.variant == "c" {
+                ToastLine(text: toast.line, id: "night.toast", actionTitle: "Undo") {
+                    Dbg.log("undo action")
+                    model.undo.undo()
+                }
             } else if let toast = model.undo.toast {
                 ToastLine(text: toast.line, id: "night.toast", actionTitle: toast.canUndo ? "Undo" : nil) {
                     Dbg.log("undo action")
@@ -589,16 +632,22 @@ struct ToastLine: View {
         .padding(.horizontal, Tokens.Space.s4)
         .frame(minHeight: Tokens.Size.control)
         .padding(.vertical, Tokens.Space.s1)
-        .background(RoundedRectangle(cornerRadius: Tokens.Radius.sheet, style: .continuous).fill(palette.button))
+        .background { if Dbg.variant == "g" { Color.black } else { RoundedRectangle(cornerRadius: Tokens.Radius.sheet, style: .continuous).fill(palette.button) } }
         .shadow(color: Color.black.opacity(Dbg.variant == "noshadow" ? 0 : 0.12), radius: Dbg.variant == "noshadow" ? 0 : 12, x: 0, y: 4)
     }
 
-    private func words(_ palette: Tokens.Palette) -> some View {
+    @ViewBuilder private func words(_ palette: Tokens.Palette) -> some View {
+        if Dbg.variant == "f" { Text(text).foregroundStyle(palette.buttonInk).accessibilityIdentifier(id) } else { styled(palette) }
+    }
+
+    private func styled(_ palette: Tokens.Palette) -> some View {
         Text(text)
             .scaledFont(Tokens.Text.md, weight: .semibold)
             .foregroundStyle(palette.buttonInk)
             .lineLimit(2)
             .accessibilityIdentifier(id)
+            .onAppear { Dbg.log("words appear") }
+            .onDisappear { Dbg.log("words disappear") }
     }
 }
 

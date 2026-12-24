@@ -119,7 +119,7 @@ jobs:
           [ "$st" = 0 ] || { context build/build.log; exit 1; }
           export TEST_RUNNER_PERF=1
           xcodebuild test-without-building -project Invictus.xcodeproj -scheme Invictus -destination "$DEST" -derivedDataPath build/DD \
-            -only-testing:InvictusUITests/NightUITests/testDbgFixed -only-testing:InvictusUITests/NightUITests/testDbgAcc -only-testing:InvictusUITests/NightUITests/testDbgNostyle -only-testing:InvictusUITests/NightUITests/testDbgNofont -only-testing:InvictusUITests/NightUITests/testDbgNoshadow -only-testing:InvictusUITests/NightUITests/testDbgNoid -only-testing:InvictusUITests/NightUITests/testUndoPutsAToDoBack \
+            -only-testing:InvictusUITests/NightUITests/testDbgA -only-testing:InvictusUITests/NightUITests/testDbgB -only-testing:InvictusUITests/NightUITests/testDbgC -only-testing:InvictusUITests/NightUITests/testDbgF -only-testing:InvictusUITests/NightUITests/testDbgG -only-testing:InvictusUITests/NightUITests/testDbgMainfoot -only-testing:InvictusUITests/NightUITests/testDbgNogest -only-testing:InvictusUITests/NightUITests/testDbgFixed \
             CODE_SIGNING_ALLOWED=NO > build/test.log 2>&1 || st=$?
           grep -a "action\|tap" /tmp/dbg.log | clean
           grep -a "PROBE" build/test.log | clean
@@ -132,7 +132,7 @@ jobs:
       - name: Screenshots in the log
         if: always()
         run: |
-          grep -a "action\|tap" /tmp/dbg.log | cut -c1-200
+          grep -a "DBG" /tmp/dbg.log | tail -n 1500 | cut -c1-260
           grep -a "PROBE" build/test.log | cut -c1-200
           mkdir -p build/jpg
           find build/snapshots -name "*.png" | sort | while read -r f; do

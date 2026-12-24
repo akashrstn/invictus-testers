@@ -247,6 +247,9 @@ struct TextButtonStyle: ButtonStyle {
             .frame(minWidth: Tokens.Size.target, minHeight: Tokens.Size.target)
             .contentShape(Rectangle())
             .opacity(configuration.isPressed ? 0.6 : 1)
+            .onChange(of: configuration.isPressed) { Dbg.log("pressed \(configuration.isPressed)") }
+            .onAppear { Dbg.log("button appear") }
+            .onDisappear { Dbg.log("button disappear") }
     }
 }
 

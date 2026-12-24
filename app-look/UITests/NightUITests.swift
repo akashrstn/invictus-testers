@@ -104,12 +104,14 @@ final class NightUITests: XCTestCase {
         waitGone(app.staticTexts["screen.night"])
     }
 
+    func testDbgA() { dbg("a") }
+    func testDbgB() { dbg("b") }
+    func testDbgC() { dbg("c") }
+    func testDbgF() { dbg("f") }
+    func testDbgG() { dbg("g") }
+    func testDbgMainfoot() { dbg("mainfoot") }
+    func testDbgNogest() { dbg("nogest") }
     func testDbgFixed() { dbg("fixed") }
-    func testDbgAcc() { dbg("acc") }
-    func testDbgNostyle() { dbg("nostyle") }
-    func testDbgNofont() { dbg("nofont") }
-    func testDbgNoshadow() { dbg("noshadow") }
-    func testDbgNoid() { dbg("noid") }
 
     private func dbg(_ variant: String, row: String = "night.task.planner-book", says: String = "Return the library book at 08:15",
                      top: Bool = false, hold: Bool = false) {
@@ -122,6 +124,7 @@ final class NightUITests: XCTestCase {
         place(row, says: says, in: app)
         if top { app.swipeDown(velocity: .fast); Thread.sleep(forTimeInterval: 1) }
         let undo = app.buttons["night.toast.action"]
+        print("PROBE \(variant) undo at \(undo.frame)")
         if hold { undo.press(forDuration: 0.25) } else { undo.tap() }
         Thread.sleep(forTimeInterval: 1)
         print("PROBE \(variant) toast \(undo.exists ? "STILL THERE" : "gone") row back \(app.buttons[row].waitForExistence(timeout: 3))")
