@@ -6,6 +6,8 @@ enum Dbg {
     static let path = ProcessInfo.processInfo.environment["DBG_LOG"]
     static let variant = ProcessInfo.processInfo.environment["DBG_VARIANT"] ?? ""
 
+    static func off(_ part: String) -> Bool { variant == "no" + part || variant == "bare" }
+
     static func log(_ line: String) {
         guard let path else { return }
         let text = "DBG \(variant) \(String(format: "%.2f", ProcessInfo.processInfo.systemUptime)) \(line)\n"

@@ -62,9 +62,11 @@ struct NightView: View {
         ScreenScroll {
             VStack(alignment: .leading, spacing: Tokens.Space.s5) {
                 header
-                LeftOverDeck(items: leftOver, nextDay: TodayView.weekday(dayKey: target), onCarry: carry, onDrop: drop)
-                    .animation(Motion.settle(reduceMotion), value: leftOver)
-                NightTimes(day: target)
+                if !Dbg.off("deck") {
+                    LeftOverDeck(items: leftOver, nextDay: TodayView.weekday(dayKey: target), onCarry: carry, onDrop: drop)
+                        .animation(Motion.settle(reduceMotion), value: leftOver)
+                }
+                if !Dbg.off("times") { NightTimes(day: target) }
                 OverflowRow(day: target, now: AppClock.now(), nextDay: dayAfter)
                 NightStatus()
                 if let special = night.specialDate(on: target)?.title, !special.isEmpty {
@@ -84,7 +86,7 @@ struct NightView: View {
         .statusBarPaper(palette.paper)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if onClose != nil {
-                foot.simultaneousGesture(TapGesture().onEnded { Dbg.log("foot tap") })
+                if Dbg.variant == "nogest" { foot } else { foot.simultaneousGesture(TapGesture().onEnded { Dbg.log("foot tap") }) }
             }
         }
         .animation(Dbg.variant == "noanim" ? nil : Motion.state(reduceMotion), value: model.undo.toast)
@@ -151,18 +153,25 @@ struct NightView: View {
     /// the line shows here.
     private var foot: some View {
         VStack(spacing: Tokens.Space.s2) {
-            if let toast = model.undo.toast {
+            if let toast = model.undo.toast, Dbg.off("toast") {
+                HStack {
+                    Text(toast.line).foregroundStyle(palette.buttonInk).accessibilityIdentifier("night.toast")
+                    Spacer()
+                    Button("Undo") { Dbg.log("undo action"); model.undo.undo() }
+                        .foregroundStyle(palette.buttonInk).frame(minWidth: 44, minHeight: 44).accessibilityIdentifier("night.toast.action")
+                }
+                .background(Color.black)
+            } else if let toast = model.undo.toast {
                 ToastLine(text: toast.line, id: "night.toast", actionTitle: toast.canUndo ? "Undo" : nil) {
                     Dbg.log("undo action")
                     Haptics.play(.undo)
                     model.undo.undo()
                 }
                 .modifier(DbgID(id: toast.id))
-                .simultaneousGesture(TapGesture().onEnded { Dbg.log("toast tap") })
                 .padding(.horizontal, Tokens.Space.s4)
                 .transition(reduceMotion || Dbg.variant == "opacity" ? .opacity : .offset(y: 12).combined(with: .opacity))
             }
-            if showsTray, Dbg.variant != "notray" {
+            if showsTray, !Dbg.off("tray") {
                 NightTray(rows: chunkRows, onPlace: { place($0) }, onTime: { timing = $0 })
             }
             doneButton
@@ -177,8 +186,12 @@ struct NightView: View {
         .animation(Dbg.variant == "noanim" ? nil : Motion.settle(reduceMotion), value: chunkRows.map(\.id))
     }
 
-    private var doneButton: some View {
-        SlideToConfirm(title: "Slide to set tomorrow", id: "night.done", action: finish)
+    @ViewBuilder private var doneButton: some View {
+        if Dbg.off("slide") {
+            AnyView(Button("Done planning", action: finish).buttonStyle(PillButtonStyle()).accessibilityIdentifier("night.done"))
+        } else {
+            AnyView(SlideToConfirm(title: "Slide to set tomorrow", id: "night.done", action: finish))
+        }
     }
 
     /// The boards' next chunks stay at the foot, in reach while he looks at the day. In the page itself

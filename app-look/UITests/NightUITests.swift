@@ -104,14 +104,13 @@ final class NightUITests: XCTestCase {
         waitGone(app.staticTexts["screen.night"])
     }
 
-    func testDbgBase() { dbg("base") }
-    func testDbgChunk() { dbg("chunk", row: "night.chunk.cmodb-01", says: "Module B: lab write-up intro at 08:15") }
-    func testDbgTop() { dbg("top", top: true) }
-    func testDbgHold() { dbg("hold", hold: true) }
-    func testDbgNoAnim() { dbg("noanim") }
-    func testDbgNoId() { dbg("noid") }
-    func testDbgNoTray() { dbg("notray") }
-    func testDbgOpacity() { dbg("opacity") }
+    func testDbgBare() { dbg("bare") }
+    func testDbgNodeck() { dbg("nodeck") }
+    func testDbgNotimes() { dbg("notimes") }
+    func testDbgNotoast() { dbg("notoast") }
+    func testDbgNoslide() { dbg("noslide") }
+    func testDbgNotray() { dbg("notray") }
+    func testDbgNogest() { dbg("nogest") }
 
     private func dbg(_ variant: String, row: String = "night.task.planner-book", says: String = "Return the library book at 08:15",
                      top: Bool = false, hold: Bool = false) {
