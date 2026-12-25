@@ -150,3 +150,46 @@ jobs:
         with:
           path: app-look/build/DD
           key: look-${{ github.sha }}-${{ github.run_attempt }}
+
+  # The app's own full tests (its scripts, three Macs), on a push whose message has [full].
+  full-build:
+    if: ${{ contains(github.event.head_commit.message, '[full]') }}
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    outputs:
+      shards: ${{ steps.shards.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: shards
+        run: echo "shards=$(python3 scripts/ui-shards.py 3)" >> "$GITHUB_OUTPUT"
+      - name: Tools
+        run: scripts/ci-mac.sh tools
+      - name: Build
+        run: scripts/ci-mac.sh build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: products
+          path: app-look/build/products.tgz
+          retention-days: 1
+
+  full-tests:
+    needs: full-build
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.full-build.outputs.shards) }}
+    name: full ${{ matrix.name }}
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: products
+          path: app-look/build
+      - name: Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)"
+      - name: Tests
+        env:
+          TESTS: ${{ matrix.tests }}
+        run: scripts/ci-mac.sh test "$TESTS"
